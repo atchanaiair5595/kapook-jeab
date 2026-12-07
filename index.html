@@ -420,7 +420,7 @@ function setPath(path,val){const p=path.split('.');let o=ST;for(let i=0;i<p.leng
 const VIEW_META={
   home:{t:'กระปุกเจี๊ยบ'},tarot:{t:'โต๊ะไพ่พี่คิม'},money:{t:'สรุปเงินเดือนนี้',back:1},assist:{t:'ผู้ช่วย & แอปคิว',back:1},ledger:{t:'บัญชีรายรับจ่าย'},people:{t:'ค่าขนมลูก & เงินยืม',back:1},menu:{t:'เมนูทั้งหมด'},
   savings:{t:'ตารางออมเงิน',back:1},debt:{t:'หนี้ & ดอกเบี้ย',back:1},report:{t:'รายงาน & พร้อมกู้',back:1},
-  value:{t:'คุ้มไหม?',back:1},wallets:{t:'กระเป๋าเงิน',back:1},backup:{t:'สำรองข้อมูล',back:1},gsheet:{t:'Google Sheet',back:1}
+  value:{t:'คุ้มไหม?',back:1},wallets:{t:'กระเป๋าเงิน',back:1},backup:{t:'สำรองข้อมูล',back:1},gsheet:{t:'สำรองขึ้น Google Sheet',back:1}
 };
 function route(){const h=(location.hash||'#home').slice(1);return VIEW_META[h]?h:'home'}
 function render(){
@@ -779,7 +779,7 @@ VIEWS.menu=()=>`<section class="tiles">
   <a class="tile" href="#ledger"><i>📒</i>บัญชี<small>รายรับจ่าย</small></a>
   <a class="tile" href="#wallets"><i>👛</i>กระเป๋าเงิน<small>ยอดตั้งต้น</small></a>
   <a class="tile" href="#backup"><i>💾</i>สำรองข้อมูล<small>และเริ่มต้นใหม่</small></a>
-  <a class="tile" href="#gsheet"><i>📊</i>Google Sheet<small>${META.conn?"เชื่อมแล้ว":"ยังไม่เชื่อม"}</small></a>
+  <a class="tile" href="#gsheet"><i>📊</i>สำรองขึ้น Google Sheet<small>${META.conn?"เชื่อมแล้ว":"ยังไม่เชื่อม"}</small></a>
 </section>
 <section class="card stack"><h2>กำลังจะมาในเฟสถัดไป</h2>
   <div class="tiles">
