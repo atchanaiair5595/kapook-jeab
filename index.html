@@ -397,6 +397,7 @@ function balanceAt(wid,date){
   for(const t of allTx()){if(t.date>date)continue;const a=num(t.amt);
     if(t.type==='in'&&t.wallet===wid)b+=a;else if(t.type==='out'&&t.wallet===wid)b-=a;
     else if(t.type==='move'){if(t.wallet===wid)b-=a;if(t.to===wid)b+=a}}
+  if(window.shopAllRows)for(const t of window.shopAllRows()){if(t.wallet!==wid||t.pending||!t.paid||t.date>date)continue;b+=t.type==='in'?num(t.amt):-num(t.amt)}
   return b;
 }
 function allEntries(){return Object.keys(S.docs).filter(k=>k.startsWith('pay-')).flatMap(k=>S.docs[k].entries||[])}
@@ -476,7 +477,7 @@ VIEWS.money=()=>{
   <section class="grid3">
     <a class="tile" href="#ledger"><i>👷</i>ค้างจ่ายลูกน้อง<b class="num">${fmt(owe,0)}</b><small>บาท (แอปคิว)</small></a>
     <a class="tile" href="#savings"><i>🐷</i>ออมแล้ว<b class="num">${fmt(saved,0)}</b><small>บาท</small></a>
-    <a class="tile" href="#report"><i>🏦</i>พร้อมกู้<b class="num">${readiness().score}</b><small>คะแนน</small></a>
+    <a class="tile" href="#report"><i>🏦</i>พร้อมกู้<b class="num">${readiness().score??"⏳"}</b><small>${readiness().ready?"คะแนน":"รอข้อมูล"}</small></a>
   </section>
   <section class="card"><div class="between"><h2>รายการล่าสุด</h2><a class="btn sm ghost" href="#ledger">ทั้งหมด</a></div>
     <div class="list">${recent.length?recent.map(txRow).join(''):`<div class="empty"><i>📝</i>แตะปุ่ม "+ เพิ่มรายรับ/รายจ่าย" ด้านบน เพื่อบันทึกรายการแรก</div>`}</div></section>`;
@@ -702,38 +703,43 @@ AFTER.debt=()=>{lcOut();dxOut()};
 
 /* ----- readiness & report ----- */
 function readiness(){
-  const main=settings().main;const cur=ymOf(today());
+  const cur=ymOf(today());
   const months=[];for(let i=6;i>=1;i--)months.push(shiftYM(cur,-i));
-  const tx=allTx();
-  const inMain=m=>tx.filter(t=>t.type==='in'&&t.cat!=='loan'&&t.wallet===main&&ymOf(t.date)===m).reduce((s,t)=>s+num(t.amt),0);
-  const inAll=m=>tx.filter(t=>t.type==='in'&&t.cat!=='loan'&&ymOf(t.date)===m).reduce((s,t)=>s+num(t.amt),0);
-  const outAll=m=>tx.filter(t=>t.type==='out'&&t.cat!=='save'&&ymOf(t.date)===m).reduce((s,t)=>s+num(t.amt),0);
-  const im=months.map(inMain),ia=months.map(inAll),oa=months.map(outAll);
-  const dataMonths=months.filter((m,i)=>ia[i]>0||oa[i]>0).length;
-  const f1=im.filter(v=>v>0).length/6*25;
-  const mean=im.reduce((s,v)=>s+v,0)/6;
-  const sd=Math.sqrt(im.reduce((s,v)=>s+(v-mean)**2,0)/6);
+  const tx=allTx();const hasQ=!!(window.shopConnected&&window.shopConnected());
+  const per=months.map(m=>{
+    const rows=tx.filter(t=>t.type!=='move'&&ymOf(t.date)===m).concat(window.shopRows?window.shopRows(m).filter(t=>!t.pending):[]);
+    const inc=rows.filter(t=>t.type==='in'&&t.cat!=='loan').reduce((s,t)=>s+num(t.amt),0);
+    const out=rows.filter(t=>t.type==='out'&&t.cat!=='save').reduce((s,t)=>s+num(t.amt),0);
+    return{m,has:rows.length>0,inc,out};
+  });
+  const first=per.findIndex(x=>x.has);const use=first<0?[]:per.slice(first);const n=use.length;const ready=n>=2;
+  const ml=m=>TH_M[+m.slice(5)-1];
+  const incs=use.map(x=>x.inc);const TI=incs.reduce((s,v)=>s+v,0),TO=use.reduce((s,x)=>s+x.out,0);
+  const mean=n?TI/n:0;const sd=n?Math.sqrt(incs.reduce((s,v)=>s+(v-mean)**2,0)/n):0;
+  const noInc=incs.filter(v=>!(v>0)).length;
+  const f1=n?(n-noInc)/n*25:0;
   const f2=mean>0?25*Math.max(0,1-sd/mean):0;
-  const TI=ia.reduce((s,v)=>s+v,0),TO=oa.reduce((s,v)=>s+v,0);
   const ratio=TI>0?(TI-TO)/TI:0;const f3=clamp(ratio/0.2,0,1)*25;
-  const debtM=D('debts').list.reduce((s,d)=>s+num(d.monthly),0);const avgIn=TI/6;
-  const dsr=avgIn>0?debtM/avgIn:(debtM>0?1:0);const f4=dataMonths===0?0:dsr<=0.3?25:dsr>=0.7?0:25*(0.7-dsr)/0.4;
-  const score=Math.round(f1+f2+f3+f4);
-  const curIn=inMain(cur);
-  const weeks=new Set(tx.filter(t=>t.type==='in'&&t.cat!=='loan'&&t.wallet===main&&ymOf(t.date)===cur).map(t=>Math.min(4,Math.ceil(+t.date.slice(8)/7))));
+  const debtM=D('debts').list.reduce((s,d)=>s+num(d.monthly),0);
+  const dsr=mean>0?debtM/mean:(debtM>0?1:0);const f4=!n?0:dsr<=0.3?25:dsr>=0.7?0:25*(0.7-dsr)/0.4;
+  const score=ready?Math.round(f1+f2+f3+f4):null;
   const tips=[];
-  if(dataMonths<3)tips.push(['🐣',`ตอนนี้มีข้อมูล ${dataMonths} จาก 6 เดือน บันทึกต่อเนื่องไปเรื่อยๆ คะแนนจะแม่นขึ้น`]);
-  if(mean>0&&curIn<mean)tips.push(['📥',`เดือนนี้เงินเข้า${wName(main)}แล้ว ${fmt(curIn,0)} บาท ยังน้อยกว่าค่าเฉลี่ย ${fmt(mean,0)} บาท ถ้ามีรายได้เงินสดจากงานหรือไลฟ์ นำฝากเข้าบัญชีนี้ก่อนสิ้นเดือน`]);
-  if(weeks.size<4)tips.push(['🗓️',`เดือนนี้มีเงินเข้าบัญชีหลัก ${weeks.size} จาก 4 สัปดาห์ ฝากเป็นประจำทุกสัปดาห์จะดูมีรายได้สม่ำเสมอ`]);
-  if(f1<25)tips.push(['🏦',`ใน 6 เดือนที่ผ่านมา มี ${6-im.filter(v=>v>0).length} เดือนที่ไม่มีเงินเข้าบัญชีหลัก ให้รายได้ทุกทางเข้าบัญชีเดียวกัน`]);
-  if(ratio<0.1&&TI>0)tips.push(['🐷',`เหลือเก็บ ${fmt(ratio*100,0)}% ของรายรับ ลองตั้งเป้า 10–20% และไม่ถอนออกหมดทันทีหลังเงินเข้า`]);
-  if(dsr>0.4)tips.push(['📆',`ภาระผ่อนต่อเดือนคิดเป็น ${fmt(dsr*100,0)}% ของรายได้ ลองปิดหนี้ดอกแพงก่อนยื่นกู้`]);
-  tips.push(['⚠️','อย่าโอนเงินวนเข้าออกเพื่อให้ยอดดูเยอะ ธนาคารดูออกและอาจปฏิเสธได้ เงินเข้าจริงอย่างสม่ำเสมอดีที่สุด']);
-  if(score>=70)tips.unshift(['🌟','เดินบัญชีได้ดีมาก รักษาแบบนี้ไว้ สู้ๆ ค่ะ!']);
-  else if(score>=40)tips.unshift(['💪','มาได้ครึ่งทางแล้ว อีกนิดเดียว ทำต่อเนื่องอีกสักพักนะคะ']);
-  return{score,f:[['รายได้เข้าบัญชีหลักทุกเดือน',f1],['รายได้นิ่ง ไม่ขึ้นลงมาก',f2],['มีเงินเหลือเก็บ',f3],['ภาระหนี้ไม่หนัก',f4]],tips,months,im,dataMonths};
+  if(!ready)tips.push(['⏳',`ยังประมวลผลคะแนนไม่ได้ ตอนนี้มีข้อมูลของเดือนที่จบแล้ว ${n} เดือน ต้องมีอย่างน้อย 2 เดือน พอข้อมูลถึงเมื่อไหร่ แอปจะเริ่มคิดคะแนนให้เอง`]);
+  else if(n<6)tips.push(['🐣',`คะแนนนี้คิดจาก ${n} เดือนที่มีข้อมูล (${ml(use[0].m)}–${ml(use[n-1].m)}) ยิ่งข้อมูลสะสมใกล้ครบ 6 เดือน คะแนนจะยิ่งแม่น`]);
+  if(!hasQ)tips.push(['🔌','ยังไม่ได้เชื่อมแอปคิวงาน รายได้งานช่างจึงยังไม่ถูกนับ เชื่อมได้ที่ เมนู → ผู้ช่วย & แอปคิวงาน']);
+  if(ready){
+    if(score>=70)tips.unshift(['🌟','รายได้และรายจ่ายอยู่ในเกณฑ์ดีมาก รักษาแบบนี้ไว้ สู้ๆ ค่ะ!']);
+    else if(score>=40)tips.unshift(['💪','มาได้ครึ่งทางแล้ว ทำต่อเนื่องอีกสักพักนะคะ']);
+    if(noInc>0)tips.push(['📥',`มี ${noInc} เดือนที่ไม่มีรายได้บันทึกไว้ ถ้ามีรายได้จริง ให้ลงในแอปคิวหรือในบัญชีให้ครบ`]);
+    if(ratio<0.1&&TI>0)tips.push(['🐷',`เหลือเก็บ ${fmt(Math.max(0,ratio)*100,0)}% ของรายรับ ลองตั้งเป้า 10–20%`]);
+    if(dsr>0.4)tips.push(['📆',`ภาระผ่อนต่อเดือนคิดเป็น ${fmt(dsr*100,0)}% ของรายได้เฉลี่ย ลองปิดหนี้ดอกแพงก่อนยื่นกู้`]);
+  }
+  tips.push(['🏦','ธนาคารดูเงินที่เข้าบัญชีจริง ให้รายได้งานช่างและรายได้อื่นเข้าบัญชีธนาคารหลักอย่างสม่ำเสมอ และไม่ถอนออกหมดทันที']);
+  tips.push(['⚠️','อย่าโอนเงินวนเข้าออกเพื่อให้ยอดดูเยอะ ธนาคารดูออกและอาจปฏิเสธได้']);
+  return{score,ready,n,per,f:[['มีรายได้ทุกเดือน',f1],['รายได้นิ่ง ไม่ขึ้นลงมาก',f2],['มีเงินเหลือเก็บ',f3],['ภาระหนี้ไม่หนัก',f4]],tips,months};
 }
 function gaugeSVG(score){
+  if(score==null)return `<svg viewBox="0 0 120 120" role="img" aria-label="ยังประมวลผลไม่ได้ รอข้อมูล"><circle cx="60" cy="60" r="48" fill="none" stroke="var(--soft)" stroke-width="12" stroke-dasharray="6 8"/><text x="60" y="58" text-anchor="middle" font-size="26">⏳</text><text x="60" y="80" text-anchor="middle" font-size="12" fill="var(--muted)">รอข้อมูล</text></svg>`;
   const r=48,c=2*Math.PI*r,p=clamp(score,0,100)/100;
   const col=score>=70?'var(--good)':score>=40?'var(--accent)':'var(--bad)';
   return `<svg viewBox="0 0 120 120" role="img" aria-label="คะแนน ${score} จาก 100"><circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--soft)" stroke-width="12"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c*p} ${c}" transform="rotate(-90 60 60)"/><text x="60" y="64" text-anchor="middle" font-family="Mali,sans-serif" font-size="30" font-weight="700" fill="var(--ink)">${score}</text><text x="60" y="84" text-anchor="middle" font-size="11" fill="var(--muted)">จาก 100</text></svg>`;
@@ -761,7 +767,8 @@ VIEWS.report=()=>{
     ${diff==null?'':Math.abs(diff)<1?`<div class="note">ตรงกันแล้ว เยี่ยมมาก ✔</div>`:`<div class="note warn">ต่างกัน ${fmt(Math.abs(diff))} บาท (${diff>0?'ในธนาคารมีมากกว่า: อาจลืมบันทึกรายรับ':'ในธนาคารมีน้อยกว่า: อาจลืมบันทึกรายจ่าย/ค่าธรรมเนียม'}) ลองไล่ดูรายการเดือนนี้อีกครั้ง</div>`}
   </section>
   <section class="card stack"><h2>🏦 ความพร้อมยื่นกู้</h2>
-    <div class="gauge">${gaugeSVG(R.score)}<div class="factor">${R.f.map(([n,v])=>`<span>${n}</span><b class="num">${Math.round(v)}/25</b>`).join('')}</div></div>
+    <div class="gauge">${gaugeSVG(R.score)}<div class="factor">${R.f.map(([n,v])=>`<span>${n}</span><b class="num">${R.ready?Math.round(v):'–'}/25</b>`).join('')}</div></div>
+    <div><div class="hint" style="margin-bottom:4px">ข้อมูล 6 เดือนล่าสุดที่ใช้ประเมิน</div><div class="chips">${R.per.map(x=>`<span class="pill ${x.has?'good':''}">${TH_M[+x.m.slice(5)-1]} ${x.has?'✓':'ยังไม่มีข้อมูล'}</span>`).join('')}</div></div>
     <div class="stack">${R.tips.map(([i,t])=>`<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span style="font-size:20px">${i}</span><span style="min-width:0">${t}</span></div>`).join('')}</div>
     <details><summary>เอกสารที่ควรเตรียมเวลายื่นกู้</summary><div class="stack" style="margin-top:8px"><div>• Statement บัญชีธนาคารย้อนหลัง ส่วนใหญ่ 6 เดือน</div><div>• หลักฐานรายได้ เช่น หลักฐานการยื่นภาษีเงินได้ประจำปี (สำหรับอาชีพอิสระ)</div><div>• ใช้รายงานรายเดือนจากแอปนี้ประกอบการอธิบายที่มาของรายได้</div></div></details>
     <div class="hint">คะแนนนี้เป็นการประเมินของแอปเพื่อช่วยวางแผน ไม่ใช่เครดิตสกอร์จริงของเครดิตบูโร และไม่ได้รับประกันผลการอนุมัติ</div>
@@ -781,13 +788,13 @@ VIEWS.menu=()=>`<section class="tiles">
   <a class="tile" href="#backup"><i>💾</i>สำรองข้อมูล<small>และเริ่มต้นใหม่</small></a>
   <a class="tile" href="#gsheet"><i>📊</i>สำรองขึ้น Google Sheet<small>${META.conn?"เชื่อมแล้ว":"ยังไม่เชื่อม"}</small></a>
 </section>
-<section class="card stack"><h2>กำลังจะมาในเฟสถัดไป</h2>
+<section class="card stack"><h2>บ้านและความรู้</h2>
   <div class="tiles">
-    <div class="tile soon"><i>📈</i>ความรู้หุ้น<small>มือใหม่</small></div>
-    <div class="tile soon"><i>🥣</i>อาหารเช้า<small>ประหยัด มีประโยชน์</small></div>
-    <div class="tile soon"><i>🐔</i>สวนผัก & ไก่<small>คำนวณอาหารไก่</small></div>
-    <div class="tile soon"><i>♻️</i>รายได้เสริม<small>ขยะมีค่า</small></div>
-    <div class="tile soon"><i>🏡</i>ข้อมูลบ้านฉัน<small>สิ่งที่มี</small></div>
+    <a class="tile" href="#homeinfo"><i>🏡</i>ข้อมูลบ้านฉัน<small>สิ่งที่มี</small></a>
+    <a class="tile" href="#breakfast"><i>🥣</i>อาหารเช้า<small>ประหยัด มีประโยชน์</small></a>
+    <a class="tile" href="#farm"><i>🐔</i>สวนผัก & ไก่<small>คำนวณอาหารไก่</small></a>
+    <a class="tile" href="#side"><i>♻️</i>รายได้เสริม<small>ขยะมีค่า</small></a>
+    <a class="tile" href="#stock"><i>📈</i>ความรู้หุ้น<small>มือใหม่</small></a>
   </div></section>`;
 
 VIEWS.wallets=()=>{
@@ -1319,7 +1326,7 @@ const SLOTS=[3,8,9,10,11,12,13,14,15,16,17,18,19,20];
 function slotAt(d,h){const x=new Date(d);x.setHours(h,0,0,0);return x}
 function nextSlot(now=new Date()){for(const h of SLOTS){const s=slotAt(now,h);if(s>now)return s}const t=new Date(now);t.setDate(t.getDate()+1);return slotAt(t,SLOTS[0])}
 function prevSlot(now=new Date()){let p=null;for(const h of SLOTS){const s=slotAt(now,h);if(s<=now)p=s}if(p)return p;const y=new Date(now);y.setDate(y.getDate()-1);return slotAt(y,SLOTS[SLOTS.length-1])}
-function fromDate(){const d=new Date();d.setMonth(d.getMonth()-3,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-01'}
+function fromDate(){const d=new Date();d.setMonth(d.getMonth()-6,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-01'}
 async function bridgeFetch(force){
   if(!BR||BRBUSY)return;if(!force&&BRD&&Date.now()-BRD.at<120000)return;
   BRBUSY=true;
@@ -1394,6 +1401,8 @@ function shopAll(){
   return{rows,noPrice};
 }
 window.shopRows=ym=>shopAll().rows.filter(r=>ymOf(r.date)===ym);
+window.shopAllRows=()=>shopAll().rows;
+window.shopConnected=()=>!!BR;
 window.shopNoPrice=ym=>shopAll().noPrice.filter(r=>ymOf(r.date)===ym);
 window.shopTxOpen=id=>{const t=shopAll().rows.find(r=>r.id===id);if(!t)return;const c=CAT[t.cat]||CAT.other;
   openSheet(sh(`${c.i} ${esc(c.n)}`,`<div class="big ${t.type==='in'?'in':'out'}">${t.type==='in'?'+':'−'}${fmt(t.amt)} บาท</div>
@@ -1582,6 +1591,238 @@ Object.assign(ACT,{
   tDelAll:t=>{if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='แตะอีกครั้งเพื่อยืนยันลบทั้งสำรับ';return}Promise.all(TS.cards.map(c=>TDB.del('c-'+c.id))).then(()=>{TS.cards=[];tsave();newDeal();render();toast('ลบสำรับแล้ว')})}
 });
 addEventListener('resize',()=>{if(route()==='tarot'){const tb=$('#tTbl');if(tb)drawTable(tb);edDraw()}if(!$('#tshot').hidden)drawTable($('#tshotTbl'),true)});
+}
+</script>
+
+<style>
+/* ---- เฟส 2: หุ้น / อาหารเช้า / สวน&ไก่ / รายได้เสริม / ข้อมูลบ้าน (ธ.ค. 2569) ---- */
+.rec{border:1.5px solid var(--line);border-radius:16px;padding:10px 12px}
+.rec>summary{display:flex;gap:10px;align-items:center;list-style:none}
+.rec>summary::-webkit-details-marker{display:none}
+.rec>summary .t{flex:1;min-width:0}
+.rec>summary small{display:block;color:var(--muted);font-weight:400}
+.rec ol,.rec ul{margin:6px 0;padding-left:22px}
+.rec[open]{background:var(--soft)}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px dashed var(--line)}
+.kv:first-child{border-top:0}
+.kv b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.srow{display:grid;grid-template-columns:1.5fr 1fr 1fr 30px;gap:6px;align-items:center}
+.srow input{min-width:0;padding:8px;min-height:40px}
+.shead{font-size:12px;color:var(--muted)}
+</style>
+<script>
+'use strict';
+{
+Object.assign(VIEW_META,{stock:{t:'ความรู้หุ้นมือใหม่',back:1},breakfast:{t:'อาหารเช้าประหยัด',back:1},farm:{t:'สวนผัก & ไก่ไข่',back:1},side:{t:'รายได้เสริม',back:1},homeinfo:{t:'ข้อมูลบ้านฉัน',back:1}});
+Object.assign(SUB,{stock:()=>'เรียนรู้ก่อนลงทุน ไม่ใช่คำแนะนำให้ซื้อขาย',breakfast:()=>'ทำง่ายด้วยเครื่องครัวที่มี ไม่มีหมูและเนื้อวัว',farm:()=>'คิดค่าอาหารไก่ ไข่ที่ได้ และเงินที่ประหยัด',side:()=>'เปลี่ยนของเหลือใช้ให้เป็นเงิน',homeinfo:()=>'จดไว้ว่าบ้านเรามีอะไรบ้าง'});
+DEF.calc={};
+DEF.side={items:[{id:'s1',name:'ขวดพลาสติกใส',perDay:'',price:''},{id:'s2',name:'ขวดแก้ว',perDay:'',price:''},{id:'s3',name:'กระป๋องอะลูมิเนียม',perDay:'',price:''},{id:'s4',name:'กระดาษลัง',perDay:'',price:''}]};
+DEF.home={secs:[{id:'fam',icon:'👨‍👩‍👧',name:'คนในบ้าน',items:[]},{id:'kit',icon:'🍳',name:'เครื่องครัว',items:[]},{id:'gar',icon:'🌳',name:'ต้นไม้และสวน',items:[]},{id:'pet',icon:'🐢',name:'สัตว์เลี้ยง',items:[]},{id:'tool',icon:'🧰',name:'เครื่องมือและของใช้',items:[]},{id:'etc',icon:'📝',name:'อื่นๆ',items:[]}]};
+const C=g=>{const d=D('calc');return d[g]||(d[g]={})};
+const cv=(g,k,def)=>{const v=C(g)[k];return v==null||v===''?def:num(v)};
+const inp=(g,k,label,def)=>`<label class="f">${label}<input type="number" inputmode="decimal" id="c-${g}-${k}" data-ck="${g}.${k}" value="${esc(C(g)[k]??def)}"></label>`;
+const kv=(a,b,cls)=>`<div class="kv"><span>${a}</span><b class="${cls||''}">${b}</b></div>`;
+const OUT={};
+const addTodo=(e,t)=>{D('todo').items.unshift({id:uid(),e,t,done:false,at:Date.now()});save('todo');toast('เพิ่มเข้า “วันนี้ต้องทำ” แล้ว')};
+const ext=(href,label,cls)=>`<a class="btn ${cls||''}" href="${href}" target="_blank" rel="noopener">${label}</a>`;
+document.addEventListener('input',e=>{const el=e.target,d=el&&el.dataset;if(!d)return;
+  if(d.ck){const[g,k]=d.ck.split('.');C(g)[k]=el.value;OUT[g]&&OUT[g]()}
+  if(d.sk){const[id,f]=d.sk.split('.');const it=D('side').items.find(x=>x.id===id);if(it){it[f]=el.value;OUT.side&&OUT.side()}}});
+document.addEventListener('change',e=>{const d=e.target&&e.target.dataset;if(!d)return;if(d.ck)save('calc');if(d.sk)save('side')});
+
+/* ======================= 🐔 สวนผัก & ไก่ไข่ ======================= */
+OUT.farm=()=>{const el=$('#farmOut');if(!el)return;
+  const hens=cv('farm','hens',5),g=cv('farm','feedG',110),price=cv('farm','feedPrice',16),sub=clamp(cv('farm','sub',20),0,100),lay=clamp(cv('farm','lay',60),0,100),egg=cv('farm','eggPrice',4.5),need=cv('farm','need',5);
+  if(!(hens>0)){el.innerHTML='<div class="res hint">ใส่จำนวนไก่ก่อนนะคะ</div>';return}
+  const kgDay=hens*g/1000,full=kgDay*30*price,after=full*(1-sub/100),cut=full-after;
+  const eggsDay=hens*lay/100,eggsMo=eggsDay*30,val=eggsMo*egg,net=val-after,perEgg=eggsMo>0?after/eggsMo:0;
+  const needHens=lay>0?Math.ceil(need/(lay/100)):0;const pelletDay=kgDay*(1-sub/100),greens=kgDay*sub/100*3;
+  el.innerHTML=`<div class="res stack">
+    <b>🌾 อาหารต่อวัน</b><div>
+    ${kv('ไก่กินรวมวันละ',fmt(kgDay*1000,0)+' กรัม')}${kv('ให้อาหารไก่ไข่ (เม็ด/ผสม)',fmt(pelletDay*1000,0)+' กรัม')}
+    ${sub>0?kv('เสริมผักสดสับ ประมาณ',fmt(greens*1000,0)+' กรัม'):''}</div>
+    <b>💸 ค่าอาหารต่อเดือน</b><div>
+    ${kv('ถ้าซื้ออาหารทั้งหมด',baht(full))}${kv('หลังใช้ผักและเศษอาหารทดแทน',baht(after))}
+    ${kv('ประหยัดได้ต่อเดือน',baht(cut),'in')}${kv('ประหยัดได้ต่อปี',baht(cut*12),'in')}</div>
+    <b>🥚 ไข่ที่ได้</b><div>
+    ${kv('เฉลี่ยวันละ',fmt(eggsDay,1)+' ฟอง')}${kv('เดือนละ',fmt(eggsMo,0)+' ฟอง')}
+    ${kv('เท่ากับไม่ต้องซื้อไข่ เดือนละ',baht(val),'in')}${kv('ปีละ',baht(val*12),'in')}
+    ${kv('ต้นทุนอาหารต่อไข่ 1 ฟอง',fmt(perEgg)+' บาท')}${kv('ส่วนต่างหลังหักค่าอาหาร ต่อเดือน',baht(net),net>=0?'in':'out')}</div>
+  </div>
+  <div class="note ${eggsDay>=need?'':'warn'}">${eggsDay>=need?`ไข่พอกินแล้ว บ้านต้องการวันละ ${fmt(need,0)} ฟอง ได้วันละ ${fmt(eggsDay,1)} ฟอง${eggsDay-need>=1?` เหลือราว ${fmt((eggsDay-need)*30,0)} ฟองต่อเดือน แบ่งขายหรือแจกได้`:''}`:`ยังไม่พอ ถ้าอยากได้ไข่วันละ ${fmt(need,0)} ฟอง ต้องเลี้ยงประมาณ ${needHens} ตัว (ตอนนี้ได้วันละ ${fmt(eggsDay,1)} ฟอง)`}</div>
+  ${sub>30?`<div class="note warn">ลดอาหารไก่ไข่เกิน 30% ไก่อาจได้โปรตีนและแคลเซียมไม่พอ ไข่จะน้อยลงหรือเปลือกบาง ลองเริ่มที่ 10–20% แล้วดูผล</div>`:''}`;
+};
+VIEWS.farm=()=>`<section class="card stack"><h2>🐔 เครื่องคิดเลี้ยงไก่ไข่</h2>
+  <div class="grid2">${inp('farm','hens','จำนวนแม่ไก่ (ตัว)',5)}${inp('farm','need','บ้านกินไข่วันละ (ฟอง)',5)}
+  ${inp('farm','feedG','ไก่กินวันละ (กรัม/ตัว)',110)}${inp('farm','feedPrice','ราคาอาหารไก่ (บาท/กก.)',16)}
+  ${inp('farm','sub','ใช้ผัก/เศษอาหารแทน (%)',20)}${inp('farm','lay','อัตราออกไข่ (%)',60)}
+  ${inp('farm','eggPrice','ราคาไข่ที่ซื้อ (บาท/ฟอง)',4.5)}</div>
+  <div class="hint">ตัวเลขตั้งต้นเป็นค่าประมาณ แก้ให้ตรงกับราคาที่ซื้อจริงได้ · แม่ไก่ไข่โตเต็มวัยกินราว 100–120 กรัมต่อวัน · ไก่เลี้ยงหลังบ้านออกไข่ราว 50–70% ของวัน ไก่พันธุ์ไข่ที่ดูแลดีได้ถึง 80–90%</div>
+  <div id="farmOut"></div></section>
+<section class="card stack"><h2>🌿 ของในบ้านที่ใช้เสริมอาหารไก่</h2>
+  <div>• <b>หญ้าเนเปียร์ / หญ้าหวานอิสราเอล</b> ตัดตอนต้นยังอ่อน สับให้ละเอียด</div>
+  <div>• <b>ใบหม่อน ผักบุ้ง ใบกระถิน</b> สับผสมอาหาร</div>
+  <div>• <b>แหนแดง</b> เลี้ยงในกะละมังหรือบ่อเล็ก โตไว โปรตีนสูง</div>
+  <div>• <b>ต้นกล้วยสับ</b> ผสมรำหรือปลายข้าว</div>
+  <div>• <b>เศษผักและเศษข้าวจากครัว</b> ที่ยังไม่บูด</div>
+  <div>• <b>เปลือกไข่</b> ตากแห้งแล้วบด ช่วยเสริมแคลเซียม</div>
+  <div class="note warn">ไม่ควรให้: ของบูดขึ้นรา ของเค็มจัดหรือหวานจัด · ผักสดเป็นของเสริม ไม่ใช่อาหารหลัก ไก่ไข่ยังต้องได้อาหารที่มีโปรตีนพอ</div></section>
+<section class="card stack"><h2>🥬 ผักสวนครัวโตไว</h2>
+  <table class="tbl"><tr><td>ผักบุ้งจีน</td><td>20–25 วัน</td></tr><tr><td>กวางตุ้ง</td><td>30–35 วัน</td></tr><tr><td>ผักกาดหอม</td><td>40–45 วัน</td></tr><tr><td>คะน้า</td><td>45–55 วัน</td></tr><tr><td>ต้นหอม</td><td>45–60 วัน</td></tr><tr><td>กะเพรา โหระพา</td><td>30–45 วัน แล้วเก็บได้เรื่อยๆ</td></tr><tr><td>พริก มะเขือ</td><td>60–90 วัน แล้วเก็บได้นาน</td></tr></table>
+  <details class="rec"><summary><span class="ic">🌱</span><span class="t"><b>เก็บเมล็ดพันธุ์ไว้ปลูกเอง</b><small>ไม่ต้องซื้อเมล็ดทุกรอบ</small></span></summary>
+    <ul><li>เก็บได้ดีกับพันธุ์แท้หรือพันธุ์พื้นบ้าน เช่น กะเพรา โหระพา พริก มะเขือ ถั่วฝักยาว ผักบุ้ง</li><li>เมล็ดที่ซองเขียนว่า F1 หรือลูกผสม เก็บไปปลูกต่อแล้วมักไม่เหมือนต้นแม่</li><li>ปล่อยต้นที่แข็งแรงที่สุดให้แก่จนฝักหรือผลแห้ง เก็บเมล็ด ผึ่งลมให้แห้งสนิท ใส่ซองกระดาษ เก็บในกล่องปิดสนิทที่แห้งและเย็น</li></ul></details>
+  <details class="rec"><summary><span class="ic">💧</span><span class="t"><b>ระบบน้ำหยดแบบประหยัด</b><small>รดน้ำเองอัตโนมัติ</small></span></summary>
+    <ul><li>ตั้งถังน้ำให้สูงจากแปลงราว 1 เมตร ใช้แรงโน้มถ่วง ไม่ต้องมีปั๊ม</li><li>เดินสายพีอี 16 มม. ตามแนวแปลง เจาะใส่หัวน้ำหยดที่โคนต้น</li><li>ต่อจากก๊อกบ้านก็ได้ เพิ่มตัวตั้งเวลารดน้ำที่ก๊อก เช้าและเย็น</li><li>คลุมดินด้วยฟางหรือใบไม้แห้ง ลดการรดน้ำได้มาก</li></ul>
+    <button class="btn sm" data-act="p2Todo" data-e="💧" data-t="วัดแปลงผักและจดอุปกรณ์ระบบน้ำหยด">+ เพิ่มเข้าสิ่งที่ต้องทำ</button></details></section>
+<section class="card stack"><h2>🌳 ไม้ผลในบ้าน ใช้ทำอะไรได้บ้าง</h2>
+  ${[['🍎','ทับทิม','ลูกดกแต่ไม่ได้กิน','แกะเมล็ดกินสดหรือคั้นน้ำ · ห่อผลตั้งแต่ลูกเล็กกันแมลงเจาะ · ลูกสวยแบ่งขายหรือแจกได้'],
+    ['⭐','มะเฟือง','ลูกดกแต่ฝาด','ทำน้ำมะเฟืองหรือแช่อิ่มจะกินง่ายขึ้น · ลูกเปรี้ยวใช้ขัดคราบเครื่องทองเหลืองได้ · <b>คนที่เป็นโรคไตห้ามกิน</b> เพราะอันตรายต่อไต'],
+    ['🌵','ว่านหางจระเข้','กอใหญ่','วุ้นใสใช้ทาผิวหลังโดนแดดหรือแผลน้ำร้อนลวกเล็กน้อย · ต้องล้างยางสีเหลืองออกให้หมดก่อนใช้ · แยกหน่อใส่กระถางขายได้'],
+    ['🍃','ใบเตย','','ต้มน้ำใบเตย ใส่ในน้ำเต้าหู้ มัดดับกลิ่นในตู้เย็นหรือรถ · มัดเป็นกำขายได้'],
+    ['💙','อัญชัน','','ดอกสดหรือตากแห้งชงเป็นน้ำอัญชัน ใส่มะนาวเปลี่ยนเป็นสีม่วง · ดอกตากแห้งเก็บได้นาน'],
+    ['🫐','หม่อน','','ใบอ่อนตากแห้งชงชา · ผลสุกกินสดหรือทำแยม · ใบใช้เลี้ยงสัตว์ได้'],
+    ['🟤','มะขาม','','ฝักดิบทำน้ำพริก · ฝักสุกทำมะขามเปียกเก็บไว้ใช้ทั้งปี'],
+    ['🍌','กล้วย','','รดน้ำสม่ำเสมอและใส่ปุ๋ยคอกจะโตไว · ต้นและใบใช้เสริมอาหารสัตว์และคลุมดิน']
+   ].map(([i,n,s,d])=>`<details class="rec"><summary><span class="ic">${i}</span><span class="t"><b>${n}</b>${s?`<small>${s}</small>`:''}</span></summary><div style="margin-top:6px">${d}</div></details>`).join('')}
+  <details class="rec"><summary><span class="ic">🤔</span><span class="t"><b>ปลูกแล้วไม่ออกลูก</b><small>มะนาว มะม่วง ขนุน พุทรา</small></span></summary>
+    <ul><li><b>ดูอายุต้นก่อน</b> ต้นจากเมล็ดใช้เวลาหลายปี ต้นกิ่งตอนหรือเสียบยอดออกลูกเร็วกว่า</li><li><b>แดดต้องถึง</b> อย่างน้อยครึ่งวัน ตัดกิ่งที่บังกันให้โปร่ง</li><li><b>มะนาว</b> งดน้ำจนใบเริ่มเหี่ยว แล้วกลับมารดน้ำเต็มที่ จะกระตุ้นให้ออกดอก</li><li><b>มะม่วง</b> ต้องผ่านช่วงแล้งและอากาศเย็น ช่วงก่อนออกดอกไม่ควรรดน้ำหรือใส่ปุ๋ยเร่งใบ</li><li>ใส่ปุ๋ยคอกรอบทรงพุ่มปีละ 2–3 ครั้ง ไม่ใส่ชิดโคน</li></ul></details></section>`;
+AFTER.farm=()=>OUT.farm();
+
+/* ======================= ♻️ รายได้เสริม ======================= */
+OUT.side=()=>{const el=$('#sideOut');if(!el)return;const day=D('side').items.reduce((s,x)=>s+num(x.perDay)*num(x.price),0);
+  el.innerHTML=day>0?`<div class="res">${kv('ต่อวัน',baht(day))}${kv('ต่อเดือน',baht(day*30),'in')}${kv('ต่อปี',baht(day*365),'in')}</div>`:`<div class="res hint">ใส่จำนวนต่อวันและราคาที่คนรับซื้อให้ แล้วจะเห็นว่าปีหนึ่งได้เงินเท่าไหร่</div>`};
+OUT.water=()=>{const el=$('#waterOut');if(!el)return;
+  const cost=cv('water','cost',2000),mo=cv('water','months',18),lit=cv('water','liters',8),bp=cv('water','bottle',6);
+  if(!(mo>0&&lit>0)){el.innerHTML='';return}
+  const perL=cost/(mo*30*lit),yF=cost/mo*12,yB=lit*365*bp;
+  el.innerHTML=`<div class="res">${kv('น้ำกรอง ลิตรละ',fmt(perL)+' บาท')}${kv('น้ำขวด ลิตรละ',fmt(bp)+' บาท')}${kv('ค่าไส้กรองต่อปี',baht(yF))}${kv('ถ้าซื้อน้ำขวดทั้งปี',baht(yB))}${kv('ใช้เครื่องกรองประหยัดปีละ',baht(yB-yF),yB>=yF?'in':'out')}</div>`};
+const KIDS=[['👦','อายุ 9–11 ปี','วันละไม่เกิน 30 นาที',['แยกขวดและกระป๋องใส่ถุงตามชนิด','ให้อาหารสัตว์และเก็บไข่','รดน้ำต้นไม้ เก็บผักที่ปลูก','พับผ้า จัดโต๊ะกินข้าว']],
+  ['👧','อายุ 12–14 ปี','วันละไม่เกิน 45 นาที',['ช่วยเตรียมอาหารเช้าง่ายๆ','จดรายการของที่ต้องซื้อและเทียบราคา','ถ่ายรูปสินค้าหรือช่วยแพ็กของ','ดูแลแปลงผักของตัวเอง 1 แปลง']],
+  ['🧑','อายุ 15 ปีขึ้นไป','เฉพาะวันหยุด ไม่ชนเวลาอ่านหนังสือ',['ช่วยงานของครอบครัวที่ผู้ใหญ่อยู่ด้วย','ตัดต่อคลิปสั้นหรือทำภาพโปรโมต','ดูแลบัญชีเงินเก็บของตัวเอง','สอนการบ้านน้อง']]];
+const IDEAS=[['🥚','ไข่ที่เหลือกิน แบ่งขายเพื่อนบ้าน'],['🌿','มัดใบเตย หรือดอกอัญชันตากแห้ง ขายเป็นถุงเล็ก'],['🌱','เพาะกล้าผักหรือแยกหน่อว่านหางจระเข้ใส่กระถางขาย'],['🍂','หมักปุ๋ยจากเศษผัก ใบไม้ และมูลไก่ ใช้เองแทนการซื้อปุ๋ย'],['♻️','ตั้งจุดแยกขยะ 3 ถัง พลาสติก แก้ว กระดาษ แล้วนัดคนรับซื้อเป็นรอบ'],['🎥','ถ่ายคลิปสั้นเล่าเรื่องสวน ไก่ หรือสัตว์เลี้ยง ลงช่องที่มีอยู่']];
+VIEWS.side=()=>`<section class="card stack"><h2>♻️ ขายของรีไซเคิล ได้ปีละเท่าไหร่</h2>
+  <div class="srow shead"><span>ชนิด</span><span>ต่อวัน (ชิ้น/กก.)</span><span>ราคาต่อหน่วย</span><span></span></div>
+  ${D('side').items.map(x=>`<div class="srow"><input type="text" aria-label="ชนิด" data-sk="${x.id}.name" value="${esc(x.name)}"><input type="number" inputmode="decimal" aria-label="จำนวนต่อวัน" data-sk="${x.id}.perDay" value="${esc(x.perDay)}" placeholder="0"><input type="number" inputmode="decimal" aria-label="ราคาต่อหน่วย" data-sk="${x.id}.price" value="${esc(x.price)}" placeholder="บาท"><button class="x" data-act="sdDel" data-id="${x.id}" aria-label="ลบแถว">✕</button></div>`).join('')}
+  <button class="btn ghost" data-act="sdAdd">+ เพิ่มชนิด</button>
+  <div id="sideOut"></div>
+  <div class="hint">ราคารับซื้อเปลี่ยนตามตลาด ถามจากคนรับซื้อประจำแล้วใส่ตามจริง · แยกชนิด ล้างคราบ และบีบขวดให้แบน มักได้ราคาดีกว่าและเก็บได้เยอะกว่า</div></section>
+<section class="card stack"><h2>💧 เครื่องกรองน้ำ เทียบกับซื้อน้ำขวด</h2>
+  <div class="grid2">${inp('water','cost','ค่าไส้กรองต่อครั้ง (บาท)',2000)}${inp('water','months','ใช้ได้นาน (เดือน)',18)}${inp('water','liters','บ้านดื่มวันละ (ลิตร)',8)}${inp('water','bottle','น้ำขวดลิตรละ (บาท)',6)}</div>
+  <div id="waterOut"></div>
+  <div class="hint">กรอกน้ำใส่กระติกไปโรงเรียนและไปทำงาน ลดทั้งค่าน้ำและขวดพลาสติก</div></section>
+<section class="card stack"><h2>🧒 งานที่ลูกช่วยได้ตามวัย</h2>
+  <div class="hint">การเรียนมาก่อนเสมอ งานช่วยบ้านควรเบา ปลอดภัย และมีเวลาจำกัด</div>
+  ${KIDS.map(([i,a,lim,l])=>`<details class="rec"><summary><span class="ic">${i}</span><span class="t"><b>${a}</b><small>${lim}</small></span></summary><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul></details>`).join('')}
+  <div class="note">ให้ค่าตอบแทนเป็นเงินออมก็ได้ เช่น แบ่งรายได้จากการขายขวดเข้าตารางออมของลูก จะได้ฝึกเก็บเงินไปด้วย</div></section>
+<section class="card stack"><h2>💡 ไอเดียต่อยอดจากของที่มี</h2>
+  ${IDEAS.map(([i,t],k)=>`<div class="entry"><span class="ic">${i}</span><span class="t">${t}</span><button class="btn sm" data-act="p2Idea" data-k="${k}" aria-label="เพิ่มเข้าสิ่งที่ต้องทำ">+ ลองทำ</button></div>`).join('')}</section>`;
+AFTER.side=()=>{OUT.side();OUT.water()};
+
+/* ======================= 🏡 ข้อมูลบ้านฉัน ======================= */
+const SUG={kit:['ไมโครเวฟ','เครื่องทำน้ำเต้าหู้/โจ๊ก','เครื่องทำแซนวิช','กาน้ำร้อน','เครื่องปั่น','หม้อหุงข้าว','ตู้เย็น','เตาแก๊ส'],gar:['มะม่วง','มะนาว','กล้วย','ใบเตย','ว่านหางจระเข้','ผักสวนครัว'],pet:['ไก่ไข่','เต่า','สุนัข','แมว'],tool:['เครื่องกรองน้ำ','รถยนต์','มอเตอร์ไซค์','คอมพิวเตอร์']};
+const hsec=id=>D('home').secs.find(s=>s.id===id);
+function homeText(){return D('home').secs.filter(s=>s.items.length).map(s=>`${s.icon} ${s.name}\n`+s.items.map(x=>'- '+x.t).join('\n')).join('\n\n')}
+VIEWS.homeinfo=()=>{const secs=D('home').secs;const total=secs.reduce((s,x)=>s+x.items.length,0);
+  return `<section class="card stack"><div class="hint">จดสิ่งที่บ้านเรามี เอาไว้วางแผน และคัดลอกส่งให้ผู้ช่วย AI เวลาอยากได้คำแนะนำที่ตรงกับบ้านเรา · ข้อมูลเก็บในเครื่องและสำรองขึ้น Google Sheet ของคุณเท่านั้น</div>
+    <button class="btn pri" data-act="hmCopy" ${total?'':'disabled'}>📋 คัดลอกทั้งหมด (${total} รายการ)</button></section>
+  ${secs.map(s=>{const sg=(SUG[s.id]||[]).filter(x=>!s.items.some(i=>i.t===x));return `<section class="card stack"><h2>${s.icon} ${esc(s.name)} <span class="grow"></span><span class="pill">${s.items.length}</span></h2>
+    ${s.items.length?`<div>${s.items.map(x=>`<div class="entry"><span class="t">${esc(x.t)}</span><button class="x" data-act="hmDel" data-s="${s.id}" data-id="${x.id}" aria-label="ลบ">✕</button></div>`).join('')}</div>`:''}
+    <div class="addrow"><input type="text" id="hm-${s.id}" data-hm="${s.id}" placeholder="${s.id==='fam'?'เช่น ลูกคนโต ม.3':s.id==='gar'?'เช่น ทับทิม 1 ต้น ลูกดก':'พิมพ์แล้วกดเพิ่ม'}" enterkeyhint="done" aria-label="เพิ่มใน${esc(s.name)}"><button class="btn pri" data-act="hmAdd" data-s="${s.id}">เพิ่ม</button></div>
+    ${sg.length?`<div class="chips">${sg.map(x=>`<button class="chip" data-act="hmSug" data-s="${s.id}" data-t="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div>`:''}</section>`}).join('')}`};
+function hmAdd(sid,t){t=(t||'').trim();const s=hsec(sid);if(!s)return;if(!t){$('#hm-'+sid)?.focus();return}s.items.push({id:uid(),t});save('home');render();setTimeout(()=>$('#hm-'+sid)?.focus(),30)}
+document.addEventListener('keydown',e=>{const d=e.target&&e.target.dataset;if(d&&d.hm&&e.key==='Enter'){e.preventDefault();hmAdd(d.hm,e.target.value)}});
+
+/* ======================= 🥣 อาหารเช้า ======================= */
+const AP={mw:'ไมโครเวฟ',soy:'เครื่องทำน้ำเต้าหู้/โจ๊ก',sw:'เครื่องทำแซนวิช',kt:'กาน้ำร้อน',bl:'เครื่องปั่น'};
+const RECS=[
+ {id:'jok',e:'🥣',n:'โจ๊กไก่ใส่ไข่',ap:['soy'],min:35,cost:60,good:'คาร์โบไฮเดรตย่อยง่าย + โปรตีนจากไก่และไข่',
+  ing:['ข้าวสาร 1 ถ้วยตวงของเครื่อง','อกไก่หั่นเต๋าเล็ก 200 กรัม','ขิงซอย ต้นหอม','ไข่ไก่ 5 ฟอง','ซีอิ๊วขาว พริกไทย'],
+  how:['ล้างข้าว ใส่ข้าว ไก่ และขิงลงเครื่อง เติมน้ำถึงขีด','กดโหมดโจ๊กหรือข้าวต้ม รอจนเครื่องร้อง','ตอกไข่ใส่ชาม เทโจ๊กร้อนจัดทับ คนให้ไข่สุก ปรุงรส โรยต้นหอม']},
+ {id:'soy',e:'🥛',n:'น้ำเต้าหู้ใบเตย กับขนมปังปิ้ง',ap:['soy','sw'],min:30,cost:35,good:'โปรตีนจากถั่วเหลือง ราคาถูกกว่าซื้อถุง',
+  ing:['ถั่วเหลือง 1 ถ้วยตวงของเครื่อง (แช่น้ำค้างคืนจะเนียนกว่า)','ใบเตย 2 ใบ','น้ำตาลเล็กน้อย','ขนมปัง 5–10 แผ่น'],
+  how:['ใส่ถั่วและใบเตยหั่นท่อน เติมน้ำถึงขีด กดโหมดน้ำเต้าหู้','กรองกาก เติมน้ำตาลตามชอบ','ปิ้งขนมปังในเครื่องทำแซนวิช กินคู่กัน · กากถั่วเก็บไว้ผสมอาหารไก่ได้']},
+ {id:'sand',e:'🥪',n:'แซนวิชไข่ทูน่า',ap:['sw'],min:10,cost:70,good:'โปรตีนสูง อิ่มนาน ถือกินไปโรงเรียนได้',
+  ing:['ขนมปัง 10 แผ่น','ไข่ไก่ 3 ฟอง','ทูน่ากระป๋อง 1 กระป๋อง','มายองเนสหรือซอสมะเขือเทศ','แตงกวาหรือผักกาดหอม'],
+  how:['ตีไข่ใส่ถ้วย เข้าไมโครเวฟ 1 นาที คนแล้วเข้าต่ออีก 30 วินาที','ผสมไข่ ทูน่า และมายองเนส','ทาไส้ ประกบขนมปัง เข้าเครื่องทำแซนวิช 3 นาที กินกับผัก']},
+ {id:'egg',e:'🍮',n:'ไข่ตุ๋นไมโครเวฟ กับข้าวสวย',ap:['mw'],min:10,cost:40,good:'นุ่ม กินง่าย เด็กชอบ',
+  ing:['ไข่ไก่ 5 ฟอง','น้ำเปล่าหรือน้ำซุป 1½ เท่าของไข่','ซีอิ๊วขาว 1 ช้อนโต๊ะ','ต้นหอม แครอทสับ','ข้าวสวย'],
+  how:['ตีไข่กับน้ำและซีอิ๊วเบาๆ กรองใส่ชามทนร้อน ใส่ผัก','ปิดฝาหรือจานแบบแง้มไว้ เข้าไมโครเวฟไฟกลาง 4 นาที','ดูว่ากลางชามสุกหรือยัง ถ้ายังเข้าต่อครั้งละ 1 นาที']},
+ {id:'rice',e:'🍚',n:'ข้าวต้มไก่ฉีก จากข้าวเหลือ',ap:['mw','kt'],min:8,cost:45,good:'ใช้ข้าวเหลือเมื่อคืน ไม่ต้องทิ้ง',
+  ing:['ข้าวสวยเหลือ 4–5 ถ้วย','ไก่ต้มหรือไก่ทอดเหลือ ฉีกฝอย','น้ำเดือดจากกาน้ำร้อน','ขิงซอย ต้นหอม ซีอิ๊วขาว'],
+  how:['แบ่งข้าวใส่ชาม เทน้ำเดือดให้ท่วม','เข้าไมโครเวฟชามละ 2 นาทีให้ข้าวบาน','ใส่ไก่ฉีก ขิง ต้นหอม ปรุงรส']},
+ {id:'smooth',e:'🍌',n:'สมูทตี้กล้วยนมข้าวโอ๊ต',ap:['bl'],min:5,cost:55,good:'ใยอาหารและพลังงาน เหมาะกับเช้าที่รีบ',
+  ing:['กล้วยน้ำว้าสุก 5 ลูก','นมจืดหรือน้ำเต้าหู้ 1 ลิตร','ข้าวโอ๊ต 5 ช้อนโต๊ะ','น้ำผึ้งเล็กน้อย น้ำแข็ง'],
+  how:['ใส่ทุกอย่างลงเครื่องปั่น','ปั่นจนเนียน ราว 1 นาที','เทใส่แก้ว กินคู่ไข่ต้ม 1 ฟองจะอิ่มนานขึ้น']},
+ {id:'oat',e:'🥄',n:'โจ๊กข้าวโอ๊ตไก่สับ',ap:['mw','kt'],min:6,cost:50,good:'ทำทีละชามได้ ใครตื่นก่อนกินก่อน',
+  ing:['ข้าวโอ๊ตสุกเร็ว ชามละ 4 ช้อนโต๊ะ','ไก่สับ ชามละ 1 ช้อนโต๊ะ','น้ำร้อน ชามละ 1 ถ้วย','ไข่ไก่ ซีอิ๊วขาว ขิง'],
+  how:['ใส่ข้าวโอ๊ต ไก่สับ และน้ำร้อนในชาม คนให้ไก่กระจาย','เข้าไมโครเวฟ 2 นาที คน แล้วตอกไข่ลงไป','เข้าต่ออีก 1 นาทีจนไก่และไข่สุก ปรุงรส']},
+ {id:'pump',e:'🎃',n:'ฟักทองหรือมันหวานนึ่ง กับนม',ap:['mw'],min:8,cost:35,good:'วิตามินเอและใยอาหาร หวานธรรมชาติ',
+  ing:['ฟักทองหรือมันหวาน 500 กรัม หั่นชิ้น','น้ำ 2 ช้อนโต๊ะ','นมจืดหรือน้ำเต้าหู้คนละแก้ว'],
+  how:['ใส่ฟักทองในชามทนร้อน พรมน้ำ ปิดฝาแบบแง้ม','เข้าไมโครเวฟ 5–6 นาทีจนนิ่ม','กินคู่กับนม หรือบดผสมนมเป็นซุปข้น']},
+ {id:'boil',e:'🥚',n:'ไข่ลวกกาน้ำร้อน กับขนมปัง',ap:['kt','sw'],min:10,cost:40,good:'ง่ายที่สุด ใช้แค่กาน้ำร้อน',
+  ing:['ไข่ไก่ 5–10 ฟอง (ไม่เย็นจัด)','น้ำเดือด','ซีอิ๊วขาว พริกไทย','ขนมปังปิ้ง'],
+  how:['วางไข่ในชามหรือเหยือกทนร้อน เทน้ำเดือดให้ท่วม ปิดฝา','รอ 7 นาทีได้ไข่ลวก ถ้าชอบสุกขึ้นรอ 10–12 นาที','ตอกใส่แก้ว ปรุงรส กินกับขนมปังปิ้ง · เด็กเล็กควรกินแบบสุก']},
+ {id:'pb',e:'🥜',n:'แซนวิชกล้วยเนยถั่ว',ap:['sw'],min:6,cost:45,good:'พลังงานสูง เหมาะวันที่มีเรียนพละหรือสอบ',
+  ing:['ขนมปัง 10 แผ่น','กล้วยน้ำว้าหรือกล้วยหอม 3 ลูก ฝานบาง','เนยถั่ว','นมคนละแก้ว'],
+  how:['ทาเนยถั่ว วางกล้วย ประกบขนมปัง','เข้าเครื่องทำแซนวิช 3 นาทีจนกรอบ','กินคู่กับนม']}
+];
+const BF={ap:'all'};
+const DAYS=['จันทร์','อังคาร','พุธ','พฤหัส','ศุกร์','เสาร์','อาทิตย์'];
+const recOf=id=>RECS.find(r=>r.id===id);
+function recHTML(r){return `<details class="rec"><summary><span class="ic">${r.e}</span><span class="t"><b>${r.n}</b><small>${r.min} นาที · ราว ${r.cost} บาท/5 คน · ${r.ap.map(a=>AP[a]).join(' + ')}</small></span></summary>
+  <div class="hint" style="margin-top:6px">${r.good}</div>
+  <b>ส่วนผสม (5 คน)</b><ul>${r.ing.map(x=>`<li>${x}</li>`).join('')}</ul>
+  <b>วิธีทำ</b><ol>${r.how.map(x=>`<li>${x}</li>`).join('')}</ol>
+  <div class="row"><button class="btn sm" data-act="bfBuy" data-id="${r.id}">🛒 เพิ่มของที่ต้องซื้อ</button>${ext('https://www.youtube.com/results?search_query='+encodeURIComponent('วิธีทำ '+r.n),'▶️ ดูคลิปวิธีทำ','sm ghost')}</div></details>`}
+VIEWS.breakfast=()=>{const plan=(C('bf').plan||[]).map(recOf).filter(Boolean);const list=RECS.filter(r=>BF.ap==='all'||r.ap.includes(BF.ap));
+  return `<section class="card stack"><div class="between"><h2>📅 แผน 7 วัน</h2><button class="btn sm pri" data-act="bfPlan">🎲 ${plan.length?'สุ่มใหม่':'สุ่มเมนู'}</button></div>
+    ${plan.length?`<div>${plan.map((r,i)=>kv(DAYS[i],r.e+' '+r.n)).join('')}</div><div class="hint">รวมค่าวัตถุดิบทั้งสัปดาห์ราว ${fmt(plan.reduce((s,r)=>s+r.cost,0),0)} บาท สำหรับ 5 คน</div>`:`<div class="hint">กดสุ่มเพื่อให้เจี๊ยบจัดเมนูเช้าให้ทั้งสัปดาห์ ไม่ซ้ำกันสองวันติด</div>`}</section>
+  <section class="card stack"><h2>🍳 เมนูทั้งหมด</h2>
+    <div class="chips"><button class="chip ${BF.ap==='all'?'on':''}" data-act="bfAp" data-a="all">ทุกเครื่อง</button>${Object.entries(AP).map(([k,n])=>`<button class="chip ${BF.ap===k?'on':''}" data-act="bfAp" data-a="${k}">${n}</button>`).join('')}</div>
+    ${list.map(recHTML).join('')}
+    <div class="hint">ราคาเป็นค่าประมาณ ขึ้นกับราคาตลาดแต่ละช่วง · เวลาไมโครเวฟคิดที่ไฟแรงราว 700–800 วัตต์ เครื่องแต่ละรุ่นต่างกัน ให้ดูความสุกก่อนกินเสมอ</div></section>
+  <section class="card stack"><h2>🔎 หาเมนูเพิ่ม</h2><div class="row">${ext('https://www.youtube.com/results?search_query='+encodeURIComponent('อาหารเช้า ไมโครเวฟ ง่ายๆ ประหยัด'),'เมนูไมโครเวฟ','sm')}${ext('https://www.youtube.com/results?search_query='+encodeURIComponent('เมนู เครื่องทำน้ำเต้าหู้ อัตโนมัติ'),'เมนูเครื่องทำน้ำเต้าหู้','sm')}${ext('https://www.youtube.com/results?search_query='+encodeURIComponent('ไส้แซนวิช เครื่องทำแซนวิช'),'ไส้แซนวิช','sm')}</div></section>`};
+
+/* ======================= 📈 ความรู้หุ้น ======================= */
+OUT.dca=()=>{const el=$('#dcaOut');if(!el)return;const m=cv('dca','monthly',1000),y=cv('dca','years',10),r=cv('dca','ret',5);
+  if(!(m>0&&y>0)){el.innerHTML='';return}const n=Math.round(y*12),i=r/1200,fv=i>0?m*((Math.pow(1+i,n)-1)/i):m*n,put=m*n;
+  el.innerHTML=`<div class="res">${kv('เงินที่ใส่รวม',baht(put))}${kv(`มูลค่าปลายทาง ถ้าได้เฉลี่ย ${fmt(r)}% ต่อปี`,baht(fv))}${kv('ส่วนที่งอกเงย',baht(fv-put),fv>=put?'in':'out')}</div><div class="hint">เป็นการคำนวณจากตัวเลขสมมติ ผลตอบแทนจริงขึ้นลงทุกปี ขาดทุนได้ และไม่มีใครรับประกัน</div>`};
+OUT.div=()=>{const el=$('#divOut');if(!el)return;const sh=cv('div','shares',1000),d=cv('div','dps',0.5),p=cv('div','price',10);
+  if(!(sh>0)){el.innerHTML='';return}const gross=sh*d,tax=gross*.1;
+  el.innerHTML=`<div class="res">${kv('เงินลงทุน',baht(sh*p))}${kv('ปันผลก่อนภาษี',baht(gross))}${kv('หักภาษี ณ ที่จ่าย 10%',baht(tax),'out')}${kv('ได้รับจริง',baht(gross-tax),'in')}${p>0?kv('อัตราปันผลต่อปี',fmt(d/p*100)+'%'):''}</div>`};
+const TERMS=[['หุ้น','การเป็นเจ้าของส่วนหนึ่งของบริษัท บริษัทโต ราคาหุ้นมีโอกาสขึ้น บริษัทแย่ ราคาก็ลงได้'],['เงินปันผล','กำไรที่บริษัทแบ่งให้ผู้ถือหุ้น ไม่ได้จ่ายทุกบริษัทและไม่ได้เท่ากันทุกปี'],['SET และ mai','ตลาดหุ้นไทย SET สำหรับบริษัทใหญ่ mai สำหรับบริษัทขนาดกลางและเล็ก'],['โบรกเกอร์','บริษัทหลักทรัพย์ที่เราเปิดบัญชีด้วย เพื่อส่งคำสั่งซื้อขายผ่านแอป'],['พอร์ต','หุ้นและกองทุนทั้งหมดที่เราถืออยู่'],['กองทุนรวม','เอาเงินไปรวมกับคนอื่น ให้ผู้จัดการกองทุนลงทุนแทน กระจายหลายตัวในครั้งเดียว'],['กองทุนดัชนี / ETF','กองทุนที่ซื้อหุ้นตามดัชนี เช่น SET50 ค่าธรรมเนียมมักต่ำ'],['DCA','ทยอยลงทุนจำนวนเท่ากันทุกเดือน ไม่ต้องเดาจังหวะตลาด'],['P/E','ราคาหุ้นเทียบกับกำไรต่อหุ้น ใช้ดูคร่าวๆ ว่าแพงหรือถูกเมื่อเทียบกับบริษัทแบบเดียวกัน'],['XD','วันที่ซื้อหุ้นแล้วจะไม่ได้ปันผลรอบนั้น ต้องซื้อก่อนวันนี้']];
+const WAYS=[['🌳','ถือหุ้นปันผลระยะยาว','เลือกบริษัทมั่นคงที่จ่ายปันผลสม่ำเสมอ ถือหลายปี','ต้องอ่านงบการเงินเป็น และราคาหุ้นยังขึ้นลงได้'],['📆','ทยอยลงทุนรายเดือน (DCA)','ตัดเงินเท่ากันทุกเดือนเข้ากองทุนหรือหุ้น','ต้องมีวินัย และใช้เงินที่ไม่ต้องรีบใช้'],['🧺','กองทุนรวมดัชนี','ซื้อครั้งเดียวได้กระจายหลายสิบบริษัท บางกองเริ่มได้ที่หลักร้อยบาท','ผลตอบแทนตามตลาด ตลาดลงก็ลงด้วย'],['⚡','เก็งกำไรระยะสั้น','ซื้อขายเร็วตามกราฟหรือข่าว','เสี่ยงสูงมาก ต้องเฝ้าจอ มือใหม่ส่วนใหญ่ขาดทุน'],['🌏','หุ้นต่างประเทศ / DR','ลงทุนบริษัทต่างชาติผ่านแอปโบรกเกอร์ไทย','มีความเสี่ยงค่าเงินเพิ่มเข้ามา']];
+VIEWS.stock=()=>{const hi=D('debts').list.filter(d=>num(d.rate)>15&&num(d.balance)>0);
+  return `<section class="card stack"><h2>✅ เช็กตัวเองก่อนเริ่ม</h2>
+    ${hi.length?`<div class="note warn">ตอนนี้มีหนี้ดอกเบี้ยเกิน 15% ต่อปีอยู่ ${hi.length} ก้อน (${hi.map(d=>esc(d.name)).join(', ')}) การปิดหนี้ก้อนนี้ก่อนได้ผลแน่นอนกว่าการลงทุน</div>`:''}
+    <div>1. <b>ปิดหนี้ดอกแพงก่อน</b> ดอกเบี้ยที่ไม่ต้องจ่ายคือกำไรที่ได้แน่ๆ</div>
+    <div>2. <b>มีเงินสำรองฉุกเฉิน</b> พอใช้ 3–6 เดือน แยกจากเงินลงทุน</div>
+    <div>3. <b>ใช้เงินเย็น</b> เงินที่ไม่ต้องใช้ใน 3–5 ปีข้างหน้า</div>
+    <div>4. <b>เริ่มน้อยๆ เพื่อเรียนรู้</b> ไม่ลงทุนในสิ่งที่ยังอธิบายไม่ได้ว่าได้เงินมาจากไหน</div>
+    <div class="row"><a class="btn sm" href="#debt">ดูแผนปลดหนี้</a><a class="btn sm" href="#savings">ตารางออมเงินสำรอง</a></div></section>
+  <section class="card stack"><h2>📖 คำศัพท์ที่เจอบ่อย</h2>${TERMS.map(([a,b])=>`<details class="rec"><summary><span class="t"><b>${a}</b></span></summary><div style="margin-top:4px">${b}</div></details>`).join('')}</section>
+  <section class="card stack"><h2>🧭 วิธีลงทุนแบบต่างๆ</h2>${WAYS.map(([i,n,a,b])=>`<details class="rec"><summary><span class="ic">${i}</span><span class="t"><b>${n}</b></span></summary><div style="margin-top:6px">${a}</div><div class="hint">ข้อควรรู้: ${b}</div></details>`).join('')}</section>
+  <section class="card stack"><h2>🪜 ขั้นตอนเริ่มต้น</h2><div>1. เรียนคอร์สฟรีสำหรับมือใหม่ให้จบก่อน</div><div>2. เลือกโบรกเกอร์หรือบริษัทจัดการกองทุนที่ได้รับอนุญาตจาก ก.ล.ต.</div><div>3. เปิดบัญชีผ่านแอป ใช้บัตรประชาชนและบัญชีธนาคารของตัวเอง</div><div>4. เริ่มด้วยเงินก้อนเล็ก จดเหตุผลทุกครั้งที่ซื้อ</div><div>5. ทบทวนทุก 3–6 เดือน ไม่ต้องดูราคาทุกวัน</div></section>
+  <section class="card stack"><h2>🧮 ลองคิดเล่น: ทยอยลงทุนรายเดือน</h2><div class="grid2">${inp('dca','monthly','ลงทุนเดือนละ (บาท)',1000)}${inp('dca','years','นานกี่ปี',10)}${inp('dca','ret','ผลตอบแทนสมมติ (%/ปี)',5)}</div><div id="dcaOut"></div></section>
+  <section class="card stack"><h2>🧮 ลองคิดเล่น: เงินปันผล</h2><div class="grid2">${inp('div','shares','จำนวนหุ้น',1000)}${inp('div','price','ราคาต่อหุ้น (บาท)',10)}${inp('div','dps','ปันผลต่อหุ้นต่อปี (บาท)',0.5)}</div><div id="divOut"></div></section>
+  <section class="card stack"><h2>🚨 กลโกงที่ต้องระวัง</h2><div>• การันตีผลตอบแทนสูง เช่น 5–10% ต่อเดือน</div><div>• ชวนลงทุนผ่าน LINE, Facebook หรือโทรมา แล้วเร่งให้รีบโอน</div><div>• ให้โอนเงินเข้าบัญชีชื่อบุคคล แทนที่จะเป็นชื่อบริษัทหลักทรัพย์</div><div>• แอปหรือเว็บเทรดที่ไม่มีชื่ออยู่ในรายชื่อของ ก.ล.ต.</div><div class="note">ก่อนโอนเงินทุกครั้ง ตรวจชื่อบริษัทหรือผู้แนะนำการลงทุนที่ “SEC Check First” ของ ก.ล.ต.</div></section>
+  <section class="card stack"><h2>🔗 แหล่งเรียนรู้ฟรี</h2><div class="row">${ext('https://www.setinvestnow.com','SET Investnow','sm pri')}${ext('https://elearning.set.or.th','คอร์สออนไลน์ SET','sm')}${ext('https://www.settrade.com','Settrade ดูราคาหุ้น','sm')}${ext('https://www.sec.or.th','ก.ล.ต.','sm')}</div>
+    <div class="hint">หน้านี้เป็นความรู้พื้นฐาน ไม่ใช่คำแนะนำให้ซื้อหรือขายหลักทรัพย์ตัวใด การลงทุนมีความเสี่ยง ผู้ลงทุนควรศึกษาข้อมูลก่อนตัดสินใจ</div></section>`};
+AFTER.stock=()=>{OUT.dca();OUT.div()};
+
+Object.assign(ACT,{
+  p2Todo:t=>addTodo(t.dataset.e||'📝',t.dataset.t),
+  p2Idea:t=>{const x=IDEAS[+t.dataset.k];x&&addTodo(x[0],x[1])},
+  sdAdd:()=>{D('side').items.push({id:uid(),name:'',perDay:'',price:''});save('side');render()},
+  sdDel:t=>{const d=D('side');d.items=d.items.filter(x=>x.id!==t.dataset.id);save('side');render()},
+  hmAdd:t=>hmAdd(t.dataset.s,$('#hm-'+t.dataset.s)?.value),
+  hmSug:t=>hmAdd(t.dataset.s,t.dataset.t),
+  hmDel:t=>{const s=hsec(t.dataset.s);if(!s)return;s.items=s.items.filter(x=>x.id!==t.dataset.id);save('home');render()},
+  hmCopy:async()=>{const tx=homeText();try{await navigator.clipboard.writeText(tx);toast('คัดลอกแล้ว นำไปวางได้เลย')}catch(e){openSheet(sh('ข้อมูลบ้านฉัน',`<pre class="msg">${esc(tx)}</pre><div class="hint">กดค้างที่ข้อความแล้วเลือกคัดลอก</div>`))}},
+  bfAp:t=>{BF.ap=t.dataset.a;render()},
+  bfBuy:t=>{const r=recOf(t.dataset.id);r&&addTodo('🛒',`ซื้อของทำ${r.n}: ${r.ing.map(x=>x.split(' (')[0]).join(', ')}`)},
+  bfPlan:()=>{const p=[];while(p.length<7){const r=RECS[Math.floor(Math.random()*RECS.length)];if(p[p.length-1]!==r.id&&p.filter(x=>x===r.id).length<1)p.push(r.id)}C('bf').plan=p;save('calc');render()}
+});
 }
 </script>
 
