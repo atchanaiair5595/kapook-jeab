@@ -497,7 +497,7 @@ VIEWS.ledger=()=>{
     <div class="grid3"><div class="stat"><span>รายรับ</span><b class="in">${fmt(st.i,0)}</b></div><div class="stat"><span>รายจ่าย</span><b class="out">${fmt(st.o,0)}</b></div><div class="stat"><span>สุทธิ</span><b>${fmt(st.net,0)}</b></div></div>
     ${bubblesHTML(st.by)}
   </section>
-  ${window.shopUpdated&&window.shopUpdated()?`<div class="note between"><span>🔒 รายการงานช่างดึงจากแอปคิว · อัปเดต ${window.shopUpdated()}</span><button class="btn sm" data-act="qRefresh">↻</button></div>`:''}
+  ${window.shopUpdated&&window.shopUpdated()?`<div class="note between"><span>🔒 รายการงานช่างดึงจากแอปคิว เฉพาะวันที่ปิดยอดแล้ว · อัปเดต ${window.shopUpdated()}${window.shopPending&&window.shopPending()?`<br>⏳ ของวันนี้ ${window.shopPending()} รายการ จะเข้ามาหลังเที่ยงคืน`:''}</span><button class="btn sm" data-act="qRefresh">↻</button></div>`:''}
   ${(()=>{const np=window.shopNoPrice?window.shopNoPrice(ST.LM):[];return np.length?`<details class="note warn"><summary>⚠️ งานเสร็จแล้วแต่ยังไม่ใส่ราคา ${np.length} งาน (แก้ที่แอปคิว)</summary>${np.map(j=>`<div>${dTH(j.date)} · ${esc(j.job)}${j.who?' · '+esc(j.who):''}</div>`).join('')}</details>`:''})()}
   <section class="card"><h2>รายการ</h2><div class="list">${rows||`<div class="empty"><i>🗒️</i>เดือนนี้ยังไม่มีรายการ</div>`}</div></section>`;
 };
@@ -1382,7 +1382,7 @@ VIEWS.assist=()=>`<section class="card stack"><h2>🤖 เชื่อมผู�
   <button class="btn pri full" data-act="brSave">ทดสอบและเชื่อมต่อ</button>
   ${BR?`<button class="btn full ghost" data-act="brOff">เลิกเชื่อม</button>`:''}
   ${BRERR?`<div class="note warn">${esc(BRERR)}</div>`:''}</section>
-  <section class="card stack"><h2>เชื่อมแล้วได้อะไร</h2><div class="hint">· หน้าแรกบอกว่าระบบเช็กข้อความทำงานอยู่ไหม ใครทักมาบ้าง<br>· รายรับงานช่าง ค่าแรงลูกน้อง ค่าน้ำมัน ค่าของ จากแอปคิวงาน ไหลเข้าบัญชีเอง มีป้าย 🔒 แก้ได้ที่แอปคิวเท่านั้น<br>· ยอดของวันไหนนับเป็นยอดจริงเมื่อพ้นเที่ยงคืนของวันนั้น ระหว่างวันขึ้นป้าย ⏳ รอปิดวัน</div></section>`;
+  <section class="card stack"><h2>เชื่อมแล้วได้อะไร</h2><div class="hint">· หน้าแรกบอกว่าระบบเช็กข้อความทำงานอยู่ไหม ใครทักมาบ้าง<br>· รายรับงานช่าง ค่าแรงลูกน้อง ค่าน้ำมัน ค่าของ จากแอปคิวงาน ไหลเข้าบัญชีเอง มีป้าย 🔒 แก้ได้ที่แอปคิวเท่านั้น<br>· งานของวันไหนจะถูกดึงเข้ามาเมื่อพ้นเที่ยงคืนของวันนั้น (ถือว่าสรุปยอดแล้ว) งานของวันนี้ยังไม่ดึงเข้ามา</div></section>`;
 
 /* ---- แปลงข้อมูลแอปคิวเป็นรายการบัญชี ---- */
 function qCostCat(c){const k=String(c.cat||'').toLowerCase(),l=c.label||'';
@@ -1400,15 +1400,16 @@ function shopAll(){
   }
   return{rows,noPrice};
 }
-window.shopRows=ym=>shopAll().rows.filter(r=>ymOf(r.date)===ym);
-window.shopAllRows=()=>shopAll().rows;
+window.shopRows=ym=>shopAll().rows.filter(r=>!r.pending&&ymOf(r.date)===ym);
+window.shopAllRows=()=>shopAll().rows.filter(r=>!r.pending);
+window.shopPending=()=>{const a=shopAll(),t=today();return a.rows.filter(r=>r.pending).length+a.noPrice.filter(r=>r.date>=t).length};
 window.shopConnected=()=>!!BR;
-window.shopNoPrice=ym=>shopAll().noPrice.filter(r=>ymOf(r.date)===ym);
+window.shopNoPrice=ym=>shopAll().noPrice.filter(r=>r.date<today()&&ymOf(r.date)===ym);
 window.shopTxOpen=id=>{const t=shopAll().rows.find(r=>r.id===id);if(!t)return;const c=CAT[t.cat]||CAT.other;
   openSheet(sh(`${c.i} ${esc(c.n)}`,`<div class="big ${t.type==='in'?'in':'out'}">${t.type==='in'?'+':'−'}${fmt(t.amt)} บาท</div>
     <table class="tbl"><tr><td>วันที่</td><td>${dTH(t.date)}</td></tr><tr><td>สถานะ</td><td>${esc(t.payTxt)}${t.pending?' · ⏳ รอปิดวัน':''}</td></tr>${t.note?`<tr><td>รายละเอียด</td><td>${esc(t.note)}</td></tr>`:''}</table>
     <div class="lockbar">🔒 แก้ไขตรงนี้ไม่ได้ ให้เข้าไปแก้ที่แอปคิวงานแทน</div><div class="note">รายการนี้ดึงมาจากแอปคิวงานร้านแอร์ แก้ที่แอปคิวแล้วกระปุกเจี๊ยบจะเปลี่ยนตามเอง${t.pending?'<br>ยอดของวันนี้จะนับรวมหลังพ้นเที่ยงคืน':''}</div>`))};
-window.shopOwe=()=>{const cs=(BRD&&BRD.data&&BRD.data.costs)||[];const isX=c=>c.kind==='extra'||/พิเศษ/.test(c.type);
+window.shopOwe=()=>{const t0=today();const cs=((BRD&&BRD.data&&BRD.data.costs)||[]).filter(c=>c.date<t0);const isX=c=>c.kind==='extra'||/พิเศษ/.test(c.type);
   const wage=cs.filter(c=>!isX(c)&&c.kind!=='exp'&&!c.paid&&c.amt>0).reduce((s,c)=>s+c.amt,0);
   const xs=cs.filter(isX);const xOwed=xs.filter(c=>c.amt>0&&!c.paid).reduce((s,c)=>s+c.amt,0)-xs.filter(c=>c.amt<0).reduce((s,c)=>s-c.amt,0);
   return wage+Math.max(0,xOwed)};
