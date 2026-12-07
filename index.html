@@ -162,7 +162,7 @@ textarea{min-height:80px;resize:vertical}
 
 /* tab bar */
 .tabbar{position:fixed;left:0;right:0;bottom:0;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px));padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:5;pointer-events:none}
-.tabbar .in-bar{max-width:540px;margin:0 auto;background:var(--card);border-radius:28px;box-shadow:0 -2px 18px rgba(120,80,20,.14);display:grid;grid-template-columns:repeat(5,1fr);align-items:end;padding:6px 4px;pointer-events:auto}
+.tabbar .in-bar{max-width:540px;margin:0 auto;background:var(--card);border-radius:28px;box-shadow:0 -2px 18px rgba(120,80,20,.14);display:grid;grid-template-columns:repeat(4,1fr);align-items:end;padding:8px 4px;pointer-events:auto}
 .tab{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:12px;color:var(--muted);cursor:pointer;padding:4px 0;text-decoration:none}
 .tab i{font-style:normal;font-size:22px;filter:grayscale(.5);opacity:.85}
 .tab.on{color:var(--ink);font-weight:600}
@@ -208,7 +208,6 @@ details summary{cursor:pointer;font-weight:500}
   <div class="in-bar">
     <a class="tab" href="#home" data-tab="home"><i>📝</i>วันนี้</a>
     <a class="tab" href="#tarot" data-tab="tarot"><i>🔮</i>โต๊ะไพ่</a>
-    <div><button class="plus" data-act="addTx" aria-label="เพิ่มรายการบัญชี">+</button></div>
     <a class="tab" href="#ledger" data-tab="ledger"><i>📒</i>บัญชี</a>
     <a class="tab" href="#menu" data-tab="menu"><i>🧺</i>เมนู</a>
   </div>
@@ -419,7 +418,7 @@ function setPath(path,val){const p=path.split('.');let o=ST;for(let i=0;i<p.leng
 
 /* ---------- routing / chrome ---------- */
 const VIEW_META={
-  home:{t:'กระปุกเจี๊ยบ'},tarot:{t:'โต๊ะไพ่พี่คิม'},money:{t:'สรุปเงินเดือนนี้',back:1},assist:{t:'ผู้ช่วย & แอปคิว',back:1},ledger:{t:'บัญชีรายรับจ่าย'},people:{t:'จ่ายเงินคน',back:1},menu:{t:'เมนูทั้งหมด'},
+  home:{t:'กระปุกเจี๊ยบ'},tarot:{t:'โต๊ะไพ่พี่คิม'},money:{t:'สรุปเงินเดือนนี้',back:1},assist:{t:'ผู้ช่วย & แอปคิว',back:1},ledger:{t:'บัญชีรายรับจ่าย'},people:{t:'ค่าขนมลูก & เงินยืม',back:1},menu:{t:'เมนูทั้งหมด'},
   savings:{t:'ตารางออมเงิน',back:1},debt:{t:'หนี้ & ดอกเบี้ย',back:1},report:{t:'รายงาน & พร้อมกู้',back:1},
   value:{t:'คุ้มไหม?',back:1},wallets:{t:'กระเป๋าเงิน',back:1},backup:{t:'สำรองข้อมูล',back:1},gsheet:{t:'Google Sheet',back:1}
 };
@@ -439,7 +438,7 @@ window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
 const SUB={
   home:()=>{const h=new Date().getHours();return (h<11?'อรุณสวัสดิ์ค่ะ':h<17?'สวัสดีตอนบ่ายค่ะ':'สวัสดีตอนเย็นค่ะ')+' · '+dTH(today())},
   money:()=>mTH(ymOf(today())),tarot:()=>'วางไพ่ เปิดไพ่ ส่งรูปให้ลูกค้า',assist:()=>'สถานะเช็กข้อความ และข้อมูลจากแอปคิวงาน',
-  ledger:()=>mTH(ST.LM),people:()=>'ค่าแรง · ค่าขนม · เงินที่ยืมเขา',menu:()=>'เลือกเครื่องมือที่อยากใช้',
+  ledger:()=>mTH(ST.LM),people:()=>'ค่าขนมลูก · เงินที่ยืมเขา',menu:()=>'เลือกเครื่องมือที่อยากใช้',
   savings:()=>'แตะช่องที่ฝากแล้ว ให้เจี๊ยบกากบาทให้',debt:()=>'รู้ทันดอกเบี้ย วางแผนปลดหนี้',report:()=>'สรุปประจำเดือนและคะแนนความพร้อม',
   value:()=>'ซื้อแบบไหนถูกกว่ากัน',wallets:()=>'ยอดตั้งต้นและบัญชีหลัก',backup:()=>'เก็บสำเนาข้อมูลไว้กันหาย',gsheet:()=>'ซิงก์ข้อมูลกับชีตของคุณ'
 };
@@ -456,30 +455,31 @@ function bubblesHTML(by){
 }
 function txRow(t){
   const c=CAT[t.cat]||CAT.other;const sign=t.type==='in'?'+':t.type==='out'?'−':'';
-  const sub=t.src==='q'?`🔒 แอปคิว · ${t.pending?'⏳ รอปิดวัน · ':''}${t.payTxt||''}${t.note?' · '+t.note:''}`:t.type==='move'?`${wName(t.wallet)} → ${wName(t.to)}`:`${wIcon(t.wallet)} ${wName(t.wallet)}${t.note?' · '+t.note:''}`;
-  return `<button class="li" data-act="txOpen" data-id="${t.id}"><span class="ic">${c.i}</span><span class="t"><b>${esc(t.type==='move'?'ย้ายเงิน':c.n)}</b><small>${esc(sub)}</small></span><span class="amt ${t.type==='in'?'in':t.type==='out'?'out':''}">${sign}${fmt(t.amt)}</span></button>`;
+  const sub=t.src==='q'?`🔒 แก้ที่แอปคิว · ${t.pending?'⏳ รอปิดวัน · ':''}${t.payTxt||''}${t.note?' · '+t.note:''}`:t.type==='move'?`${wName(t.wallet)} → ${wName(t.to)}`:`${wIcon(t.wallet)} ${wName(t.wallet)}${t.note?' · '+t.note:''}`;
+  return `<button class="li${t.src==='q'?' locked':''}" data-act="txOpen" data-id="${t.id}"><span class="ic">${c.i}</span><span class="t"><b>${esc(t.type==='move'?'ย้ายเงิน':c.n)}</b><small>${esc(sub)}</small></span><span class="amt ${t.type==='in'?'in':t.type==='out'?'out':''}">${sign}${fmt(t.amt)}</span></button>`;
 }
 
 VIEWS.money=()=>{
   const m=ymOf(today());const st=monthStats(m);
   const lb=settings().lastBackup;const needBk=allTx().length>0&&(!lb||(Date.now()-new Date(lb+'T00:00'))>30*864e5);
-  const owe=people().reduce((s,p)=>s+owed(p.id),0);
+  const owe=window.shopOwe?window.shopOwe():0;
   const goals=D('savings').goals;const saved=goals.reduce((s,g)=>s+goalSaved(g),0);
   const recent=allTx().sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)).slice(0,5);
   return `${needBk?`<a class="note warn" href="#backup" style="color:inherit;text-decoration:none">💾 ${lb?'ไม่ได้สำรองข้อมูลมากกว่า 30 วันแล้ว':'ยังไม่เคยสำรองข้อมูล'} แตะเพื่อสำรองเก็บไว้ใน Google Drive</a>`:''}
   <section class="card stack">
     <div class="between"><h2>เดือน${TH_MF[+m.slice(5)-1]}</h2><a class="btn sm ghost" href="#report">ดูรายงาน</a></div>
+    <button class="btn pri full" data-act="addTx">+ เพิ่มรายรับ/รายจ่าย</button>
     <div class="grid3"><div class="stat"><span>รายรับ</span><b class="in">${fmt(st.i,0)}</b></div><div class="stat"><span>รายจ่าย</span><b class="out">${fmt(st.o,0)}</b></div><div class="stat"><span>คงเหลือ</span><b>${fmt(st.net,0)}</b></div></div>
     ${bubblesHTML(st.by)}
   </section>
   ${valueCard(true)}
   <section class="grid3">
-    <a class="tile" href="#people"><i>🤝</i>ค้างจ่ายคน<b class="num">${fmt(owe,0)}</b><small>บาท</small></a>
+    <a class="tile" href="#ledger"><i>👷</i>ค้างจ่ายลูกน้อง<b class="num">${fmt(owe,0)}</b><small>บาท (แอปคิว)</small></a>
     <a class="tile" href="#savings"><i>🐷</i>ออมแล้ว<b class="num">${fmt(saved,0)}</b><small>บาท</small></a>
     <a class="tile" href="#report"><i>🏦</i>พร้อมกู้<b class="num">${readiness().score}</b><small>คะแนน</small></a>
   </section>
   <section class="card"><div class="between"><h2>รายการล่าสุด</h2><a class="btn sm ghost" href="#ledger">ทั้งหมด</a></div>
-    <div class="list">${recent.length?recent.map(txRow).join(''):`<div class="empty"><i>📝</i>แตะปุ่ม + ด้านล่าง เพื่อบันทึกรายการแรก</div>`}</div></section>`;
+    <div class="list">${recent.length?recent.map(txRow).join(''):`<div class="empty"><i>📝</i>แตะปุ่ม "+ เพิ่มรายรับ/รายจ่าย" ด้านบน เพื่อบันทึกรายการแรก</div>`}</div></section>`;
 };
 AFTER.money=()=>vcOut();
 
@@ -490,6 +490,7 @@ VIEWS.ledger=()=>{
   for(const t of items){if(t.date!==last){last=t.date;rows+=`<div class="dayhead">${dTH(t.date)}</div>`}rows+=txRow(t)}
   return `
   <section class="card stack">
+    <button class="btn pri full" data-act="addTx">+ เพิ่มรายรับ/รายจ่าย</button>
     <div class="between"><button class="btn sm" data-act="lm" data-k="-1" aria-label="เดือนก่อน">‹</button><h2>${mTH(ST.LM)}</h2><button class="btn sm" data-act="lm" data-k="1" aria-label="เดือนถัดไป">›</button></div>
     <div class="chips"><button class="chip ${ST.LW==='all'?'on':''}" data-act="lw" data-w="all">ทุกกระเป๋า</button>${wallets().map(w=>`<button class="chip ${ST.LW===w.id?'on':''}" data-act="lw" data-w="${w.id}">${w.icon} ${esc(w.name)}</button>`).join('')}</div>
     <div class="grid3"><div class="stat"><span>รายรับ</span><b class="in">${fmt(st.i,0)}</b></div><div class="stat"><span>รายจ่าย</span><b class="out">${fmt(st.o,0)}</b></div><div class="stat"><span>สุทธิ</span><b>${fmt(st.net,0)}</b></div></div>
@@ -575,10 +576,10 @@ VIEWS.savings=()=>{
 
 /* ----- people / pay ----- */
 VIEWS.people=()=>{
-  const list=people().filter(p=>p.group===ST.PG);
+  ST.PG='kid';const list=people().filter(p=>p.group===ST.PG);
   const totalW=people().filter(p=>p.group==='worker').reduce((s,p)=>s+owed(p.id),0);
   const totalK=people().filter(p=>p.group==='kid').reduce((s,p)=>s+owed(p.id),0);
-  return `<div class="seg" role="tablist"><button class="${ST.PG==='worker'?'on':''}" data-act="pg" data-g="worker">👷 ลูกน้อง · ค้าง ${fmt(totalW,0)}</button><button class="${ST.PG==='kid'?'on':''}" data-act="pg" data-g="kid">🧒 ลูกๆ · ค้าง ${fmt(totalK,0)}</button></div>
+  return `<div class="note">👷 ค่าแรงลูกน้องย้ายไปลงที่แอปคิวงานที่เดียวแล้ว ยอดจะไหลเข้าบัญชีเอง หน้านี้ใช้สำหรับค่าขนมลูกและเงินที่ยืมคนอื่น · ค้างรวม ${fmt(totalK,0)} บาท</div>
   ${list.map(personCard).join('')||`<section class="card empty"><i>${ST.PG==='worker'?'👷':'🧒'}</i>ยังไม่มีรายชื่อ${ST.PG==='worker'?'ลูกน้อง':'ลูกๆ'}</section>`}
   <button class="btn pri full" data-act="personNew">+ เพิ่ม${ST.PG==='worker'?'ลูกน้อง':'ลูก'}</button>
   <div class="note">ทุกครั้งที่เคลียร์ยอด แอปจะสร้างข้อความสรุปให้คัดลอกส่ง LINE พร้อมสลิป ช่วยให้ทั้งสองฝ่ายเข้าใจตรงกัน</div>`;
@@ -774,7 +775,7 @@ VIEWS.menu=()=>`<section class="tiles">
   <a class="tile" href="#savings"><i>🐷</i>ตารางออม<small>กากบาททีละช่อง</small></a>
   <a class="tile" href="#debt"><i>🧮</i>หนี้ & ดอกโหด<small>แผนปลดหนี้</small></a>
   <a class="tile" href="#report"><i>🏦</i>รายงาน<small>พร้อมยื่นกู้</small></a>
-  <a class="tile" href="#people"><i>🤝</i>จ่ายเงินคน<small>ค่าแรง ค่าขนม</small></a>
+  <a class="tile" href="#people"><i>🧒</i>ค่าขนมลูก<small>และเงินที่ยืม</small></a>
   <a class="tile" href="#ledger"><i>📒</i>บัญชี<small>รายรับจ่าย</small></a>
   <a class="tile" href="#wallets"><i>👛</i>กระเป๋าเงิน<small>ยอดตั้งต้น</small></a>
   <a class="tile" href="#backup"><i>💾</i>สำรองข้อมูล<small>และเริ่มต้นใหม่</small></a>
@@ -1201,6 +1202,9 @@ if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.ser
 .upbtn{position:relative;overflow:hidden}
 .upbtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
 a.btn{text-decoration:none;color:inherit}
+.li.locked{background:repeating-linear-gradient(135deg,var(--sky-soft) 0 10px,color-mix(in srgb,var(--sky-soft) 60%,var(--card)) 10px 20px);border-left:5px solid var(--sky);border-radius:12px;padding-left:8px;margin-top:4px}
+.li.locked+.li.locked{border-top:0}
+.lockbar{background:var(--sky);color:#fff;border-radius:12px;padding:10px 12px;font-weight:600}
 a.btn.pri{color:var(--accent-ink)}
 </style>
 <div id="ring" hidden><div class="box"><div class="e" id="ringE">⏰</div><h3 id="ringT">หมดเวลาแล้ว</h3><p class="hint" id="ringS"></p><div class="stack"><button class="btn pri full" data-act="ringOk">รับทราบ หยุดเสียง</button><button class="btn full" data-act="ringSnooze">เตือนอีก 5 นาที</button></div></div></div>
@@ -1319,7 +1323,7 @@ function fromDate(){const d=new Date();d.setMonth(d.getMonth()-3,1);return d.get
 async function bridgeFetch(force){
   if(!BR||BRBUSY)return;if(!force&&BRD&&Date.now()-BRD.at<120000)return;
   BRBUSY=true;
-  try{const r=await fetch(BR.url+(BR.url.includes('?')?'&':'?')+'key='+encodeURIComponent(BR.key)+'&from='+fromDate(),{redirect:'follow'});
+  try{const r=await fetch(BR.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'data',from:fromDate(),key:BR.key}),redirect:'follow'});
     const j=await r.json();if(!j.ok)throw new Error(j.error||'error');
     const hadPrev=!!(BRD&&BRD.data);const oldIds=new Set((hadPrev&&BRD.data.alerts||[]).map(a=>a.id));
     BRD={at:Date.now(),data:j};lsSet('kj-bridge-data',BRD);BRERR='';
@@ -1394,7 +1398,11 @@ window.shopNoPrice=ym=>shopAll().noPrice.filter(r=>ymOf(r.date)===ym);
 window.shopTxOpen=id=>{const t=shopAll().rows.find(r=>r.id===id);if(!t)return;const c=CAT[t.cat]||CAT.other;
   openSheet(sh(`${c.i} ${esc(c.n)}`,`<div class="big ${t.type==='in'?'in':'out'}">${t.type==='in'?'+':'−'}${fmt(t.amt)} บาท</div>
     <table class="tbl"><tr><td>วันที่</td><td>${dTH(t.date)}</td></tr><tr><td>สถานะ</td><td>${esc(t.payTxt)}${t.pending?' · ⏳ รอปิดวัน':''}</td></tr>${t.note?`<tr><td>รายละเอียด</td><td>${esc(t.note)}</td></tr>`:''}</table>
-    <div class="note">🔒 รายการนี้มาจากแอปคิวงานร้านแอร์ ถ้าต้องการแก้ ให้แก้ที่แอปคิวงาน แล้วกระปุกเจี๊ยบจะเปลี่ยนตามเอง${t.pending?'<br>ยอดของวันนี้จะนับรวมหลังพ้นเที่ยงคืน':''}</div>`))};
+    <div class="lockbar">🔒 แก้ไขตรงนี้ไม่ได้ ให้เข้าไปแก้ที่แอปคิวงานแทน</div><div class="note">รายการนี้ดึงมาจากแอปคิวงานร้านแอร์ แก้ที่แอปคิวแล้วกระปุกเจี๊ยบจะเปลี่ยนตามเอง${t.pending?'<br>ยอดของวันนี้จะนับรวมหลังพ้นเที่ยงคืน':''}</div>`))};
+window.shopOwe=()=>{const cs=(BRD&&BRD.data&&BRD.data.costs)||[];const isX=c=>c.kind==='extra'||/พิเศษ/.test(c.type);
+  const wage=cs.filter(c=>!isX(c)&&c.kind!=='exp'&&!c.paid&&c.amt>0).reduce((s,c)=>s+c.amt,0);
+  const xs=cs.filter(isX);const xOwed=xs.filter(c=>c.amt>0&&!c.paid).reduce((s,c)=>s+c.amt,0)-xs.filter(c=>c.amt<0).reduce((s,c)=>s-c.amt,0);
+  return wage+Math.max(0,xOwed)};
 window.shopUpdated=()=>BRD?dtTH(new Date(BRD.at).toISOString()):'';
 ACT.qRefresh=()=>{bridgeFetch(true);toast('กำลังดึงข้อมูลจากแอปคิว…')};
 
