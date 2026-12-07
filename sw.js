@@ -1,5 +1,5 @@
 // กระปุกเจี๊ยบ — เก็บไฟล์แอปไว้ในเครื่อง เพื่อเปิดได้แม้ไม่มีเน็ต
-const VERSION = 'kapook-v2';
+const VERSION = 'kapook-v3';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -26,4 +26,13 @@ self.addEventListener('fetch', e => {
       return hit || net;
     }));
   }
+});
+
+// แตะแจ้งเตือน (ตัวจับเวลา / ข้อความใหม่) แล้วเปิดแอปขึ้นมา
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) { if ('focus' in c) return c.focus(); }
+    return self.clients.openWindow('./#home');
+  }));
 });

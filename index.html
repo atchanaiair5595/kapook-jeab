@@ -206,10 +206,10 @@ details summary{cursor:pointer;font-weight:500}
 
 <nav class="tabbar" aria-label="เมนูหลัก">
   <div class="in-bar">
-    <a class="tab" href="#home" data-tab="home"><i>🏠</i>หน้าแรก</a>
+    <a class="tab" href="#home" data-tab="home"><i>📝</i>วันนี้</a>
+    <a class="tab" href="#tarot" data-tab="tarot"><i>🔮</i>โต๊ะไพ่</a>
+    <div><button class="plus" data-act="addTx" aria-label="เพิ่มรายการบัญชี">+</button></div>
     <a class="tab" href="#ledger" data-tab="ledger"><i>📒</i>บัญชี</a>
-    <div><button class="plus" data-act="addTx" aria-label="เพิ่มรายการ">+</button></div>
-    <a class="tab" href="#people" data-tab="people"><i>🤝</i>จ่ายเงินคน</a>
     <a class="tab" href="#menu" data-tab="menu"><i>🧺</i>เมนู</a>
   </div>
 </nav>
@@ -388,6 +388,7 @@ function addTx(t){const d=D('tx-'+ymOf(t.date));t.id=t.id||uid();d.items.push(t)
 function delTx(id){for(const k of Object.keys(S.docs))if(k.startsWith('tx-')){const it=S.docs[k].items||[];const i=it.findIndex(t=>t.id===id);if(i>=0){it.splice(i,1);save(k);return}}}
 function monthStats(ym,wallet='all'){
   const items=(S.docs['tx-'+ym]||{items:[]}).items.filter(t=>t.type!=='move'&&(wallet==='all'||t.wallet===wallet));
+  if(window.shopRows)items.push(...window.shopRows(ym).filter(t=>!t.pending&&(wallet==='all'||t.wallet===wallet)));
   let i=0,o=0;const by={};
   for(const t of items){if(t.type==='in')i+=num(t.amt);else{o+=num(t.amt);by[t.cat]=(by[t.cat]||0)+num(t.amt)}}
   return{i,o,net:i-o,by,items};
@@ -418,7 +419,7 @@ function setPath(path,val){const p=path.split('.');let o=ST;for(let i=0;i<p.leng
 
 /* ---------- routing / chrome ---------- */
 const VIEW_META={
-  home:{t:'กระปุกเจี๊ยบ'},ledger:{t:'บัญชีรายรับจ่าย'},people:{t:'จ่ายเงินคน'},menu:{t:'เมนูทั้งหมด'},
+  home:{t:'กระปุกเจี๊ยบ'},tarot:{t:'โต๊ะไพ่พี่คิม'},money:{t:'สรุปเงินเดือนนี้',back:1},assist:{t:'ผู้ช่วย & แอปคิว',back:1},ledger:{t:'บัญชีรายรับจ่าย'},people:{t:'จ่ายเงินคน',back:1},menu:{t:'เมนูทั้งหมด'},
   savings:{t:'ตารางออมเงิน',back:1},debt:{t:'หนี้ & ดอกเบี้ย',back:1},report:{t:'รายงาน & พร้อมกู้',back:1},
   value:{t:'คุ้มไหม?',back:1},wallets:{t:'กระเป๋าเงิน',back:1},backup:{t:'สำรองข้อมูล',back:1},gsheet:{t:'Google Sheet',back:1}
 };
@@ -428,15 +429,16 @@ function render(){
   const v=route();const meta=VIEW_META[v];
   $('#title').textContent=meta.t;$('#backBtn').hidden=!meta.back;
   $('#subtitle').textContent=SUB[v]?SUB[v]():'';
-  document.querySelectorAll('.tab').forEach(a=>a.classList.toggle('on',a.dataset.tab===v||(meta.back&&a.dataset.tab==='menu')));
+  document.querySelectorAll('.tab').forEach(a=>a.classList.toggle('on',!!(a.dataset.tab===v||(meta.back&&a.dataset.tab==='menu'))));
   $('#main').innerHTML=VIEWS[v]();
-  (AFTER[v]||(()=>{}))();
+  try{const r=(AFTER[v]||(()=>{}))();if(r&&r.catch)r.catch(()=>{})}catch(e){}
   hydrateSlips($('#main'));
 }
 window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
 
 const SUB={
   home:()=>{const h=new Date().getHours();return (h<11?'อรุณสวัสดิ์ค่ะ':h<17?'สวัสดีตอนบ่ายค่ะ':'สวัสดีตอนเย็นค่ะ')+' · '+dTH(today())},
+  money:()=>mTH(ymOf(today())),tarot:()=>'วางไพ่ เปิดไพ่ ส่งรูปให้ลูกค้า',assist:()=>'สถานะเช็กข้อความ และข้อมูลจากแอปคิวงาน',
   ledger:()=>mTH(ST.LM),people:()=>'ค่าแรง · ค่าขนม · เงินที่ยืมเขา',menu:()=>'เลือกเครื่องมือที่อยากใช้',
   savings:()=>'แตะช่องที่ฝากแล้ว ให้เจี๊ยบกากบาทให้',debt:()=>'รู้ทันดอกเบี้ย วางแผนปลดหนี้',report:()=>'สรุปประจำเดือนและคะแนนความพร้อม',
   value:()=>'ซื้อแบบไหนถูกกว่ากัน',wallets:()=>'ยอดตั้งต้นและบัญชีหลัก',backup:()=>'เก็บสำเนาข้อมูลไว้กันหาย',gsheet:()=>'ซิงก์ข้อมูลกับชีตของคุณ'
@@ -454,11 +456,11 @@ function bubblesHTML(by){
 }
 function txRow(t){
   const c=CAT[t.cat]||CAT.other;const sign=t.type==='in'?'+':t.type==='out'?'−':'';
-  const sub=t.type==='move'?`${wName(t.wallet)} → ${wName(t.to)}`:`${wIcon(t.wallet)} ${wName(t.wallet)}${t.note?' · '+t.note:''}`;
+  const sub=t.src==='q'?`🔒 แอปคิว · ${t.pending?'⏳ รอปิดวัน · ':''}${t.payTxt||''}${t.note?' · '+t.note:''}`:t.type==='move'?`${wName(t.wallet)} → ${wName(t.to)}`:`${wIcon(t.wallet)} ${wName(t.wallet)}${t.note?' · '+t.note:''}`;
   return `<button class="li" data-act="txOpen" data-id="${t.id}"><span class="ic">${c.i}</span><span class="t"><b>${esc(t.type==='move'?'ย้ายเงิน':c.n)}</b><small>${esc(sub)}</small></span><span class="amt ${t.type==='in'?'in':t.type==='out'?'out':''}">${sign}${fmt(t.amt)}</span></button>`;
 }
 
-VIEWS.home=()=>{
+VIEWS.money=()=>{
   const m=ymOf(today());const st=monthStats(m);
   const lb=settings().lastBackup;const needBk=allTx().length>0&&(!lb||(Date.now()-new Date(lb+'T00:00'))>30*864e5);
   const owe=people().reduce((s,p)=>s+owed(p.id),0);
@@ -479,11 +481,11 @@ VIEWS.home=()=>{
   <section class="card"><div class="between"><h2>รายการล่าสุด</h2><a class="btn sm ghost" href="#ledger">ทั้งหมด</a></div>
     <div class="list">${recent.length?recent.map(txRow).join(''):`<div class="empty"><i>📝</i>แตะปุ่ม + ด้านล่าง เพื่อบันทึกรายการแรก</div>`}</div></section>`;
 };
-AFTER.home=()=>vcOut();
+AFTER.money=()=>vcOut();
 
 VIEWS.ledger=()=>{
   const st=monthStats(ST.LM,ST.LW);
-  const items=(S.docs['tx-'+ST.LM]||{items:[]}).items.filter(t=>ST.LW==='all'||t.wallet===ST.LW||t.to===ST.LW).slice().sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
+  const items=(S.docs['tx-'+ST.LM]||{items:[]}).items.concat(window.shopRows?window.shopRows(ST.LM):[]).filter(t=>ST.LW==='all'||t.wallet===ST.LW||t.to===ST.LW).slice().sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
   let last='',rows='';
   for(const t of items){if(t.date!==last){last=t.date;rows+=`<div class="dayhead">${dTH(t.date)}</div>`}rows+=txRow(t)}
   return `
@@ -493,6 +495,8 @@ VIEWS.ledger=()=>{
     <div class="grid3"><div class="stat"><span>รายรับ</span><b class="in">${fmt(st.i,0)}</b></div><div class="stat"><span>รายจ่าย</span><b class="out">${fmt(st.o,0)}</b></div><div class="stat"><span>สุทธิ</span><b>${fmt(st.net,0)}</b></div></div>
     ${bubblesHTML(st.by)}
   </section>
+  ${window.shopUpdated&&window.shopUpdated()?`<div class="note between"><span>🔒 รายการงานช่างดึงจากแอปคิว · อัปเดต ${window.shopUpdated()}</span><button class="btn sm" data-act="qRefresh">↻</button></div>`:''}
+  ${(()=>{const np=window.shopNoPrice?window.shopNoPrice(ST.LM):[];return np.length?`<details class="note warn"><summary>⚠️ งานเสร็จแล้วแต่ยังไม่ใส่ราคา ${np.length} งาน (แก้ที่แอปคิว)</summary>${np.map(j=>`<div>${dTH(j.date)} · ${esc(j.job)}${j.who?' · '+esc(j.who):''}</div>`).join('')}</details>`:''})()}
   <section class="card"><h2>รายการ</h2><div class="list">${rows||`<div class="empty"><i>🗒️</i>เดือนนี้ยังไม่มีรายการ</div>`}</div></section>`;
 };
 
@@ -764,6 +768,8 @@ VIEWS.report=()=>{
 };
 
 VIEWS.menu=()=>`<section class="tiles">
+  <a class="tile" href="#money"><i>💰</i>สรุปเงิน<small>เดือนนี้</small></a>
+  <a class="tile" href="#assist"><i>🤖</i>ผู้ช่วย<small>& แอปคิวงาน</small></a>
   <a class="tile" href="#value"><i>🛒</i>คุ้มไหม?<small>ราคาต่อหน่วย</small></a>
   <a class="tile" href="#savings"><i>🐷</i>ตารางออม<small>กากบาททีละช่อง</small></a>
   <a class="tile" href="#debt"><i>🧮</i>หนี้ & ดอกโหด<small>แผนปลดหนี้</small></a>
@@ -849,6 +855,7 @@ function atRender(){
     <button class="btn pri full" data-act="atSave">บันทึกรายการ</button>`));
 }
 function txOpen(id){
+  if(String(id).startsWith('q:')){window.shopTxOpen&&window.shopTxOpen(id);return}
   const t=allTx().find(x=>x.id===id);if(!t)return;const c=CAT[t.cat]||CAT.other;
   openSheet(sh(`${c.i} ${t.type==='move'?'ย้ายเงิน':esc(c.n)}`,`
     <div class="big ${t.type==='in'?'in':t.type==='out'?'out':''}">${t.type==='in'?'+':t.type==='out'?'−':''}${fmt(t.amt)} บาท</div>
@@ -1141,5 +1148,434 @@ setSync();initStore();
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window._bip=e;if(route()==='backup'||route()==='menu')render()});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
+<style>
+/* ---- งานวันนี้ / ผู้ช่วย / โต๊ะไพ่ (เพิ่ม ธ.ค. 2569) ---- */
+.emos{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+.emo{flex:none;width:42px;height:42px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);font-size:22px;cursor:pointer}
+.emo.on{background:var(--accent);border-color:var(--accent)}
+.addrow{display:flex;gap:8px;align-items:center}
+.addrow input{flex:1}
+.todo{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px dashed var(--line)}
+.todo:first-child{border-top:0}
+.todo .t{flex:1;min-width:0;word-break:break-word}
+.todo.done .t{text-decoration:line-through;color:var(--muted)}
+.chk{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);background:var(--card);cursor:pointer;flex:none;font-weight:700;color:var(--good)}
+.todo.done .chk{background:var(--good-soft);border-color:var(--good)}
+.tmb{border:0;background:var(--sky-soft);border-radius:50%;width:34px;height:34px;cursor:pointer;flex:none;font-size:16px}
+.timer{display:flex;align-items:center;gap:10px;padding:10px;border-radius:16px;background:var(--soft)}
+.timer .t{flex:1;min-width:0}
+.timer .cd{font-family:var(--f-display);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.timer.over{background:var(--bad-soft)}
+.st-dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+.st-ok{background:var(--good)} .st-bad{background:var(--bad)} .st-none{background:var(--muted)}
+.alert{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px dashed var(--line)}
+.alert:first-child{border-top:0}
+.alert .t{flex:1;min-width:0}
+.alert small{color:var(--muted);display:block}
+#ring{position:fixed;inset:0;z-index:60;background:rgba(40,22,10,.6);display:flex;align-items:center;justify-content:center;padding:20px}
+#ring .box{background:var(--bg);border-radius:28px;padding:26px 20px;text-align:center;max-width:380px;width:100%;box-shadow:var(--shadow)}
+#ring .e{font-size:64px;line-height:1}
+#ring h3{font-size:26px;margin:10px 0 4px}
+@media (prefers-reduced-motion:no-preference){#ring .e{animation:wob .6s ease-in-out infinite alternate}@keyframes wob{from{transform:rotate(-10deg)}to{transform:rotate(10deg)}}}
+/* โต๊ะไพ่ */
+.ttable{position:relative;width:100%;border-radius:18px;overflow:hidden;background:radial-gradient(120% 90% at 50% 40%,#4a1d3f 0%,#2a1030 55%,#14081a 100%);background-size:cover;background-position:center;box-shadow:inset 0 0 120px rgba(0,0,0,.7)}
+.tslot{position:absolute;perspective:900px;cursor:pointer}
+.tinner{position:absolute;inset:0;transition:transform .7s cubic-bezier(.2,.7,.2,1);transform-style:preserve-3d}
+.tslot.open .tinner{transform:rotateY(180deg)}
+.tface{position:absolute;inset:0;border-radius:7%/4.5%;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:#0d0814 center/cover no-repeat;box-shadow:0 6px 16px rgba(0,0,0,.55)}
+.tface.front{transform:rotateY(180deg)}
+.tslot.empty{cursor:default}
+.tslot.empty .tface{background:transparent;border:1.5px dashed rgba(216,180,106,.5);box-shadow:none}
+.tnum{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:rgba(216,180,106,.7);font-size:14px}
+.fan{display:flex;overflow-x:auto;padding:10px 4px 16px}
+.fan button{flex:none;width:58px;height:96px;border:0;border-radius:5px;background:#2b1240 center/cover;box-shadow:-2px 2px 6px rgba(0,0,0,.5);cursor:pointer}
+.fan button+button{margin-left:-30px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px}
+.cgrid img,.cgrid .ph{width:100%;aspect-ratio:1/1.65;object-fit:cover;border-radius:6px;display:block;background:#2b1240}
+.cgrid input{font-size:13px;padding:6px;min-height:34px;margin-top:4px}
+.ted{position:relative;width:100%;border-radius:14px;background:#1a1023;touch-action:none;overflow:hidden}
+.tep{position:absolute;border:2px solid #d8b46a;border-radius:6px;background:rgba(216,180,106,.12);display:flex;align-items:center;justify-content:center;color:#f1d79a;font-weight:600;cursor:grab;user-select:none}
+.tep.sel{background:rgba(216,180,106,.4)}
+#tshot{position:fixed;inset:0;z-index:70;background:#000}
+#tshot .ttable{border-radius:0;height:100%}
+.upbtn{position:relative;overflow:hidden}
+.upbtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+a.btn{text-decoration:none;color:inherit}
+a.btn.pri{color:var(--accent-ink)}
+</style>
+<div id="ring" hidden><div class="box"><div class="e" id="ringE">⏰</div><h3 id="ringT">หมดเวลาแล้ว</h3><p class="hint" id="ringS"></p><div class="stack"><button class="btn pri full" data-act="ringOk">รับทราบ หยุดเสียง</button><button class="btn full" data-act="ringSnooze">เตือนอีก 5 นาที</button></div></div></div>
+<div id="tshot" hidden data-act="tShotClose"><div id="tshotTbl" class="ttable"></div></div>
+<script>
+'use strict';
+{ /* ======================= งานวันนี้ ======================= */
+DEF.todo={items:[]};
+Object.assign(CAT,{
+  qjob:{n:'รายรับงานช่าง',i:'💰',t:'in'},qwage:{n:'ค่าแรงลูกน้อง',i:'👷',t:'out'},qmeal:{n:'ค่าอาหารลูกน้อง',i:'🍚',t:'out'},
+  qextra:{n:'งานพิเศษลูกน้อง',i:'🔌',t:'out'},qfuel:{n:'ค่าน้ำมัน',i:'⛽',t:'out'},qbuy:{n:'ซื้อของ/อะไหล่',i:'🧰',t:'out'},
+  qfood:{n:'ค่าอาหาร (งานช่าง)',i:'🍱',t:'out'},qother:{n:'ค่าใช้จ่ายร้านอื่น ๆ',i:'🧾',t:'out'}
+});
+const EMOS=['📝','🐢','🧺','🍳','📞','💰','🧾','🛒','❄️','🔮','📦','🧒','🐔','💊','⭐'];
+const TD={emo:'📝'};
+const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+function dtTH(iso){if(!iso)return'';const d=new Date(iso);if(isNaN(d))return esc(iso);const t=today();const ds=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());return (ds===t?'วันนี้ ':dTHnoY(ds)+' ')+hm(d)+' น.'}
+
+/* ---- to-do ---- */
+const todos=()=>D('todo').items;
+function todoCard(){
+  const it=todos();const open=it.filter(x=>!x.done),done=it.filter(x=>x.done);
+  const row=x=>`<div class="todo ${x.done?'done':''}"><button class="chk" data-act="tdToggle" data-id="${x.id}" aria-label="${x.done?'ยังไม่เสร็จ':'ทำเสร็จแล้ว'}">${x.done?'✓':''}</button><span class="ic">${esc(x.e)}</span><span class="t">${esc(x.t)}</span>${x.done?'':`<button class="tmb" data-act="tdTimer" data-id="${x.id}" aria-label="ตั้งเวลาเตือน">⏰</button>`}<button class="x" data-act="tdDel" data-id="${x.id}" aria-label="ลบ">✕</button></div>`;
+  return `<section class="card stack">
+    <div class="between"><h2>📝 วันนี้ต้องทำ</h2><span class="pill">${open.length?`เหลือ ${open.length} อย่าง`:'ว่างแล้ว 🎉'}</span></div>
+    <div class="emos" role="group" aria-label="เลือกอิโมจิ">${EMOS.map(e=>`<button class="emo ${TD.emo===e?'on':''}" data-act="tdEmo" data-e="${e}" aria-label="อิโมจิ ${e}">${e}</button>`).join('')}</div>
+    <div class="addrow"><span class="ic" id="tdEmoNow">${TD.emo}</span><input type="text" id="tdText" placeholder="พิมพ์สิ่งที่ต้องทำ" enterkeyhint="done" aria-label="สิ่งที่ต้องทำ"><button class="btn pri" data-act="tdAdd">เพิ่ม</button></div>
+    <div class="list">${open.map(row).join('')||`<div class="empty"><i>🐣</i>ยังไม่มีอะไรต้องทำ พิมพ์เพิ่มด้านบนได้เลย</div>`}</div>
+    ${done.length?`<details><summary>ทำแล้ว ${done.length} อย่าง</summary><div class="list" style="margin-top:6px">${done.map(row).join('')}</div><button class="btn sm ghost" data-act="tdClear" style="margin-top:8px">ล้างรายการที่ทำแล้ว</button></details>`:''}
+  </section>`;
+}
+function tdAdd(){const i=$('#tdText');const t=(i&&i.value||'').trim();if(!t){i&&i.focus();toast('พิมพ์สิ่งที่ต้องทำก่อนนะคะ');return}
+  todos().unshift({id:uid(),e:TD.emo,t,done:false,at:Date.now()});save('todo');render();setTimeout(()=>$('#tdText')?.focus(),30)}
+Object.assign(ACT,{
+  tdEmo:t=>{TD.emo=t.dataset.e;document.querySelectorAll('.emo').forEach(b=>b.classList.toggle('on',b.dataset.e===TD.emo));const n=$('#tdEmoNow');if(n)n.textContent=TD.emo},
+  tdAdd:()=>tdAdd(),
+  tdToggle:t=>{const x=todos().find(y=>y.id===t.dataset.id);if(!x)return;x.done=!x.done;x.doneAt=x.done?Date.now():0;save('todo');render()},
+  tdDel:t=>{const a=todos();const i=a.findIndex(y=>y.id===t.dataset.id);if(i>=0){a.splice(i,1);save('todo');render()}},
+  tdClear:()=>{D('todo').items=todos().filter(x=>!x.done);save('todo');render()},
+  tdTimer:t=>{const x=todos().find(y=>y.id===t.dataset.id);x&&timerSheet(15,x.t,x.e)}
+});
+document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='tdText'&&e.key==='Enter'){e.preventDefault();tdAdd()}});
+
+/* ---- timers ---- */
+let TMS=lsGet('kj-timers',[]);
+const saveTMS=()=>lsSet('kj-timers',TMS);
+let AC=null;
+function audioOn(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}}
+function beep(){if(!AC)return;try{const t0=AC.currentTime;[0,.25,.5].forEach((d,k)=>{const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=k===2?1175:880;g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(.35,t0+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.2);o.connect(g).connect(AC.destination);o.start(t0+d);o.stop(t0+d+.22)})}catch(e){}}
+function chime(){if(!AC)return;try{const t0=AC.currentTime;[660,990].forEach((f,k)=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t0+k*.18);g.gain.exponentialRampToValueAtTime(.25,t0+k*.18+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+k*.18+.35);o.connect(g).connect(AC.destination);o.start(t0+k*.18);o.stop(t0+k*.18+.4)})}catch(e){}}
+async function notify(title,body,tag){
+  try{if(!('Notification' in window)||Notification.permission!=='granted')return;
+    const r=await navigator.serviceWorker?.getRegistration?.();
+    const opt={body,tag,renotify:true,requireInteraction:true,icon:'icon-192.png',badge:'icon-192.png',vibrate:[400,200,400,200,800]};
+    if(r&&r.showNotification)await r.showNotification(title,opt);else new Notification(title,opt);
+  }catch(e){}
+}
+function askNotify(){try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}}
+function fmtLeft(ms){const s=Math.max(0,Math.ceil(ms/1000));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+pad(m):m)+':'+pad(x)}
+function timerCard(){
+  const run=TMS.slice().sort((a,b)=>a.end-b.end);
+  return `<section class="card stack"><div class="between"><h2>⏰ จับเวลาเตือนความจำ</h2></div>
+    <div class="chips">${[5,10,15,20,30,45,60].map(m=>`<button class="chip" data-act="tmQuick" data-m="${m}">${m} นาที</button>`).join('')}<button class="chip" data-act="tmQuick" data-m="">ตั้งเอง…</button></div>
+    ${run.length?`<div class="stack">${run.map(x=>{const left=x.end-Date.now();return `<div class="timer ${left<=0?'over':''}"><span class="ic">${esc(x.e)}</span><span class="t"><b>${esc(x.label)}</b><small class="hint">ดังตอน ${hm(new Date(x.end))} น.</small></span><span class="cd" data-end="${x.end}">${left<=0?'หมดเวลา':fmtLeft(left)}</span></div>
+      <div class="row" style="margin-top:-4px"><button class="btn sm" data-act="tmPlus" data-id="${x.id}">+5 นาที</button><button class="btn sm danger" data-act="tmDel" data-id="${x.id}">${left<=0?'ปิด':'ยกเลิก'}</button></div>`}).join('')}</div>`:`<div class="hint">แตะจำนวนนาที ตั้งชื่อว่าจะเตือนเรื่องอะไร แล้วเจี๊ยบจะส่งเสียงเตือนเมื่อครบเวลา</div>`}
+    <div class="hint">เปิดแอปค้างไว้จะดังชัวร์ที่สุด ถ้าล็อกจอหรือสลับไปแอปอื่น จะเตือนผ่านแจ้งเตือนของมือถือแทน (ต้องกดอนุญาตแจ้งเตือนครั้งแรก)</div>
+  </section>`;
+}
+function timerSheet(min,label,emo){
+  audioOn();askNotify();
+  openSheet(sh('⏰ ตั้งเวลาเตือน',`
+    <label class="f">เตือนเรื่องอะไร<input type="text" id="tmL" value="${esc(label||lsGet('kj-tmlast','เอาเต่าขึ้นจากน้ำ'))}" autofocus></label>
+    <div class="emos" id="tmEs">${EMOS.map(e=>`<button class="emo ${e===(emo||'🐢')?'on':''}" data-act="tmEmo" data-e="${e}">${e}</button>`).join('')}</div>
+    <label class="f">อีกกี่นาที<input type="number" id="tmM" inputmode="numeric" min="1" max="720" value="${min||''}" placeholder="เช่น 25"></label>
+    <button class="btn pri full" data-act="tmStart">เริ่มจับเวลา</button>`));
+}
+function tmEmoNow(){return document.querySelector('#tmEs .emo.on')?.dataset.e||'⏰'}
+Object.assign(ACT,{
+  tmQuick:t=>timerSheet(+t.dataset.m||0),
+  tmEmo:t=>{document.querySelectorAll('#tmEs .emo').forEach(b=>b.classList.toggle('on',b===t))},
+  tmStart:()=>{const m=num($('#tmM').value);const l=($('#tmL').value||'').trim()||'หมดเวลาแล้ว';if(!(m>0)){toast('ใส่จำนวนนาทีก่อนนะคะ');$('#tmM').focus();return}
+    audioOn();lsSet('kj-tmlast',l);TMS.push({id:uid(),e:tmEmoNow(),label:l,end:Date.now()+m*60000});saveTMS();closeSheet();render();toast(`ตั้งเตือน ${m} นาทีแล้ว`)},
+  tmPlus:t=>{const x=TMS.find(y=>y.id===t.dataset.id);if(!x)return;x.end=Math.max(x.end,Date.now())+5*60000;x.fired=false;saveTMS();render()},
+  tmDel:t=>{TMS=TMS.filter(y=>y.id!==t.dataset.id);saveTMS();render()},
+  ringOk:()=>stopRing(true),
+  ringSnooze:()=>{const x=TMS.find(y=>y.id===RING.id);if(x){x.end=Date.now()+5*60000;x.fired=false;saveTMS()}stopRing(false);toast('จะเตือนอีกครั้งใน 5 นาที')}
+});
+const RING={id:null,loop:0,stop:0};
+function fire(x){
+  x.fired=true;saveTMS();RING.id=x.id;
+  $('#ringE').textContent=x.e;$('#ringT').textContent=x.label;$('#ringS').textContent='ครบเวลาที่ตั้งไว้แล้วค่ะ';$('#ring').hidden=false;
+  audioOn();beep();clearInterval(RING.loop);RING.loop=setInterval(beep,1300);clearTimeout(RING.stop);RING.stop=setTimeout(()=>clearInterval(RING.loop),90000);
+  try{navigator.vibrate&&navigator.vibrate([500,250,500,250,900])}catch(e){}
+  notify('⏰ '+x.label,'ครบเวลาแล้ว แตะเพื่อเปิดกระปุกเจี๊ยบ','tm-'+x.id);
+}
+function stopRing(remove){clearInterval(RING.loop);$('#ring').hidden=true;if(remove)TMS=TMS.filter(y=>y.id!==RING.id);saveTMS();RING.id=null;if(route()==='home')render()}
+function tick(){
+  const now=Date.now();
+  for(const x of TMS)if(!x.fired&&x.end<=now){fire(x);break}
+  document.querySelectorAll('.cd[data-end]').forEach(el=>{const l=+el.dataset.end-now;el.textContent=l<=0?'หมดเวลา':fmtLeft(l)});
+}
+setInterval(tick,1000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();bridgeFetch(false)}});
+
+/* ======================= ผู้ช่วย Claude + แอปคิว ======================= */
+let BR=lsGet('kj-bridge',null);           // {url,key}
+let BRD=lsGet('kj-bridge-data',null);     // {at, data}
+let BRBUSY=false,BRERR='';
+const SLOTS=[3,8,9,10,11,12,13,14,15,16,17,18,19,20];
+function slotAt(d,h){const x=new Date(d);x.setHours(h,0,0,0);return x}
+function nextSlot(now=new Date()){for(const h of SLOTS){const s=slotAt(now,h);if(s>now)return s}const t=new Date(now);t.setDate(t.getDate()+1);return slotAt(t,SLOTS[0])}
+function prevSlot(now=new Date()){let p=null;for(const h of SLOTS){const s=slotAt(now,h);if(s<=now)p=s}if(p)return p;const y=new Date(now);y.setDate(y.getDate()-1);return slotAt(y,SLOTS[SLOTS.length-1])}
+function fromDate(){const d=new Date();d.setMonth(d.getMonth()-3,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-01'}
+async function bridgeFetch(force){
+  if(!BR||BRBUSY)return;if(!force&&BRD&&Date.now()-BRD.at<120000)return;
+  BRBUSY=true;
+  try{const r=await fetch(BR.url+(BR.url.includes('?')?'&':'?')+'key='+encodeURIComponent(BR.key)+'&from='+fromDate(),{redirect:'follow'});
+    const j=await r.json();if(!j.ok)throw new Error(j.error||'error');
+    const hadPrev=!!(BRD&&BRD.data);const oldIds=new Set((hadPrev&&BRD.data.alerts||[]).map(a=>a.id));
+    BRD={at:Date.now(),data:j};lsSet('kj-bridge-data',BRD);BRERR='';
+    const fresh=(j.alerts||[]).filter(a=>!oldIds.has(a.id));
+    if(fresh.length&&hadPrev){audioOn();chime();toast(`📬 มีข้อความใหม่ ${fresh.length} รายการ`);notify('📬 มีคนทักมา '+fresh.length+' รายการ',fresh.map(a=>a.ch+': '+a.who).join(' · '),'kj-alert')}
+  }catch(e){BRERR=e&&e.message==='bad_key'?'รหัสลับไม่ตรง':'เชื่อมต่อไม่สำเร็จ (ไม่มีเน็ตหรือลิงก์ผิด)'}
+  BRBUSY=false;softRender();
+}
+setInterval(()=>{if(document.visibilityState==='visible')bridgeFetch(false)},300000);
+const CHI={'เพจ':'📘','facebook':'📘','fb':'📘','line':'💚','ไลน์':'💚','messenger':'💬','กลุ่ม':'👥','tiktok':'🎵','คอมเมนต์':'💬'};
+const chIcon=ch=>{const k=Object.keys(CHI).find(k=>String(ch).toLowerCase().includes(k));return k?CHI[k]:'📩'};
+function statusCard(){
+  if(!BR)return `<section class="card stack"><div class="between"><h2>🤖 ผู้ช่วยเช็กข้อความ</h2><span class="st-dot st-none"></span></div>
+    <div class="hint">ยังไม่ได้เชื่อมกับผู้ช่วย Claude และแอปคิวงาน เชื่อมแล้วจะเห็นว่าระบบเช็กข้อความทำงานอยู่ไหม มีใครทักมาบ้าง และรายรับรายจ่ายงานช่างจะไหลเข้าบัญชีเอง</div>
+    <a class="btn pri" href="#assist">เชื่อมต่อ</a></section>`;
+  const d=BRD&&BRD.data||{};const st=d.status||{};const last=st.lastCheck?new Date(st.lastCheck):null;const now=new Date();
+  const ok=last&&!isNaN(last)&&last>=new Date(prevSlot(now)-20*60000);
+  const dot=!last?'st-none':ok?'st-ok':'st-bad';
+  const head=!last?'ยังไม่เริ่มเช็ก':ok?'กำลังเฝ้าเช็กให้อยู่':'ระบบเช็กหยุดไป คอมอาจปิดหรือหลับอยู่';
+  const al=d.alerts||[];
+  return `<section class="card stack"><div class="between"><h2>🤖 ผู้ช่วยเช็กข้อความ</h2><button class="btn sm ghost" data-act="brRefresh">${BRBUSY?'กำลังโหลด…':'↻ อัปเดต'}</button></div>
+    <div class="row" style="gap:8px"><span class="st-dot ${dot}"></span><b>${head}</b></div>
+    <table class="tbl"><tr><td>ตารางเช็ก</td><td>${esc(st.schedule||'8:00–20:00 ทุกชั่วโมง และตี 3')}</td></tr>
+      <tr><td>เช็กล่าสุด</td><td>${last?dtTH(st.lastCheck):'-'}</td></tr>
+      ${st.lastResult?`<tr><td>ผลรอบล่าสุด</td><td>${esc(st.lastResult)}</td></tr>`:''}
+      <tr><td>รอบถัดไป</td><td>${hm(nextSlot(now))} น.</td></tr></table>
+    ${BRERR?`<div class="note warn">${esc(BRERR)}</div>`:''}
+    <h2 style="font-size:16px">📬 รอคุณตอบ ${al.length?`<span class="pill bad">${al.length}</span>`:''}</h2>
+    <div>${al.length?al.slice().reverse().map(a=>`<div class="alert"><span class="ic">${chIcon(a.ch)}</span><span class="t"><b>${esc(a.who||'-')}</b> <small>${esc(a.ch)} · ${dtTH(a.time)}</small><div>${esc(a.text)}</div></span><button class="btn sm" data-act="brDone" data-id="${esc(a.id)}">จัดการแล้ว</button></div>`).join(''):`<div class="hint">ไม่มีข้อความค้างตอบ 👍</div>`}</div>
+  </section>`;
+}
+Object.assign(ACT,{
+  brRefresh:()=>{bridgeFetch(true);render()},
+  brDone:async t=>{const id=t.dataset.id;t.disabled=true;
+    try{const r=await fetch(BR.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'done',id,key:BR.key}),redirect:'follow'});const j=await r.json();if(!j.ok)throw 0;
+      if(BRD&&BRD.data)BRD.data.alerts=(BRD.data.alerts||[]).filter(a=>a.id!==id);lsSet('kj-bridge-data',BRD);render();toast('ติ๊กว่าจัดการแล้ว')}
+    catch(e){t.disabled=false;toast('บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง')}},
+  brSave:async()=>{const url=($('#brU').value||'').trim(),key=($('#brK').value||'').trim();
+    if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/.test(url)){toast('ลิงก์ต้องขึ้นต้น https://script.google.com/macros/s/ และลงท้าย /exec');return}
+    if(!key){toast('ใส่รหัสลับก่อนนะคะ');return}
+    BR={url,key};lsSet('kj-bridge',BR);BRD=null;await bridgeFetch(true);
+    if(BRERR){toast(BRERR)}else{toast('เชื่อมสำเร็จ ✅');location.hash='#home'}render()},
+  brOff:()=>{BR=null;BRD=null;localStorage.removeItem('kj-bridge');localStorage.removeItem('kj-bridge-data');render();toast('เลิกเชื่อมแล้ว')}
+});
+VIEWS.assist=()=>`<section class="card stack"><h2>🤖 เชื่อมผู้ช่วยและแอปคิวงาน</h2>
+  <div class="hint">ใส่ลิงก์เว็บแอป "สะพานกระปุก" และรหัสลับ ที่ได้ตอนติดตั้งใน Apps Script ของบัญชีร้านแอร์</div>
+  <label class="f">ลิงก์เว็บแอป (ลงท้าย /exec)<input type="text" id="brU" value="${esc(BR?BR.url:'')}" placeholder="https://script.google.com/macros/s/…/exec"></label>
+  <label class="f">รหัสลับ (ขึ้นต้น kb-)<input type="text" id="brK" value="${esc(BR?BR.key:'')}" placeholder="kb-…"></label>
+  <button class="btn pri full" data-act="brSave">ทดสอบและเชื่อมต่อ</button>
+  ${BR?`<button class="btn full ghost" data-act="brOff">เลิกเชื่อม</button>`:''}
+  ${BRERR?`<div class="note warn">${esc(BRERR)}</div>`:''}</section>
+  <section class="card stack"><h2>เชื่อมแล้วได้อะไร</h2><div class="hint">· หน้าแรกบอกว่าระบบเช็กข้อความทำงานอยู่ไหม ใครทักมาบ้าง<br>· รายรับงานช่าง ค่าแรงลูกน้อง ค่าน้ำมัน ค่าของ จากแอปคิวงาน ไหลเข้าบัญชีเอง มีป้าย 🔒 แก้ได้ที่แอปคิวเท่านั้น<br>· ยอดของวันไหนนับเป็นยอดจริงเมื่อพ้นเที่ยงคืนของวันนั้น ระหว่างวันขึ้นป้าย ⏳ รอปิดวัน</div></section>`;
+
+/* ---- แปลงข้อมูลแอปคิวเป็นรายการบัญชี ---- */
+function qCostCat(c){const k=String(c.cat||'').toLowerCase(),l=c.label||'';
+  if(k==='fuel'||k==='gas'||/น้ำมัน/.test(l))return'qfuel';if(k==='food'||k==='meal'||/อาหาร|ข้าว/.test(l))return'qfood';
+  if(k==='buy'||k==='part'||k==='parts'||/ซื้อ|อะไหล่|น้ำยา|ท่อ|อุปกรณ์/.test(l))return'qbuy';return'qother'}
+function shopAll(){
+  const d=BRD&&BRD.data;if(!d)return{rows:[],noPrice:[]};const t0=today();const rows=[],noPrice=[];
+  for(const j of d.jobs||[]){if(!(j.amt>0)){noPrice.push(j);continue}
+    rows.push({id:'q:'+j.id,type:'in',cat:'qjob',amt:j.amt,wallet:'shop',date:j.date,time:'',note:[j.job,j.who].filter(Boolean).join(' · '),src:'q',paid:j.paid,payTxt:j.paid?'ชำระแล้ว':'ยังไม่ชำระ',pending:j.date>=t0})}
+  for(const c of d.costs||[]){const base={wallet:'shop',date:c.date,time:'',src:'q',paid:c.paid,payTxt:c.paid?'จ่ายแล้ว':'ค้างจ่าย',pending:c.date>=t0,type:'out'};
+    if(c.kind==='exp'){rows.push(Object.assign({},base,{id:'q:'+c.id,cat:qCostCat(c),amt:c.amt,note:c.label}));continue}
+    if(c.kind==='extra'||/พิเศษ/.test(c.type)){if(c.amt>0)rows.push(Object.assign({},base,{id:'q:'+c.id,cat:'qextra',amt:c.amt,note:[c.worker,c.label].filter(Boolean).join(' · ')}));continue}
+    if(c.amt>0)rows.push(Object.assign({},base,{id:'q:'+c.id,cat:'qwage',amt:c.amt,note:[c.worker,c.type].filter(Boolean).join(' · ')}));
+    if(c.meal>0)rows.push(Object.assign({},base,{id:'q:'+c.id+':m',cat:'qmeal',amt:c.meal,note:c.worker,payTxt:'ร้านจ่าย',paid:true}));
+  }
+  return{rows,noPrice};
+}
+window.shopRows=ym=>shopAll().rows.filter(r=>ymOf(r.date)===ym);
+window.shopNoPrice=ym=>shopAll().noPrice.filter(r=>ymOf(r.date)===ym);
+window.shopTxOpen=id=>{const t=shopAll().rows.find(r=>r.id===id);if(!t)return;const c=CAT[t.cat]||CAT.other;
+  openSheet(sh(`${c.i} ${esc(c.n)}`,`<div class="big ${t.type==='in'?'in':'out'}">${t.type==='in'?'+':'−'}${fmt(t.amt)} บาท</div>
+    <table class="tbl"><tr><td>วันที่</td><td>${dTH(t.date)}</td></tr><tr><td>สถานะ</td><td>${esc(t.payTxt)}${t.pending?' · ⏳ รอปิดวัน':''}</td></tr>${t.note?`<tr><td>รายละเอียด</td><td>${esc(t.note)}</td></tr>`:''}</table>
+    <div class="note">🔒 รายการนี้มาจากแอปคิวงานร้านแอร์ ถ้าต้องการแก้ ให้แก้ที่แอปคิวงาน แล้วกระปุกเจี๊ยบจะเปลี่ยนตามเอง${t.pending?'<br>ยอดของวันนี้จะนับรวมหลังพ้นเที่ยงคืน':''}</div>`))};
+window.shopUpdated=()=>BRD?dtTH(new Date(BRD.at).toISOString()):'';
+ACT.qRefresh=()=>{bridgeFetch(true);toast('กำลังดึงข้อมูลจากแอปคิว…')};
+
+/* ---- หน้าแรกใหม่ ---- */
+VIEWS.home=()=>statusCard()+todoCard()+timerCard()+`<a class="card between" href="#money" style="text-decoration:none;color:inherit"><span><b>💰 สรุปเงินเดือนนี้</b><br><small class="hint">รายรับ รายจ่าย ค้างจ่าย ออมเงิน</small></span><span class="btn sm ghost">เปิด</span></a>`;
+AFTER.home=()=>{tick()};
+if(BR)setTimeout(()=>bridgeFetch(true),600);
+}
+
+{ /* ======================= โต๊ะไพ่ ======================= */
+const RATIO=1.65;
+const MAJOR=['The Fool','The Magician','The High Priestess','The Empress','The Emperor','The Hierophant','The Lovers','The Chariot','Strength','The Hermit','Wheel of Fortune','Justice','The Hanged Man','Death','Temperance','The Devil','The Tower','The Star','The Moon','The Sun','Judgement','The World'];
+const ROMAN=['0','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX','XXI'];
+const P=a=>a.map(([x,y,r])=>({x,y,r:r||0}));
+const PRESETS=[
+ {id:'p1',name:'1 ใบ',pos:P([[0,0]])},{id:'p3',name:'3 ใบ',pos:P([[-1.2,0],[0,0],[1.2,0]])},
+ {id:'p4',name:'4 ใบ',pos:P([[-1.8,0],[-0.6,0],[0.6,0],[1.8,0]])},{id:'p5',name:'5 ใบ',pos:P([[-1.2,0],[0,0],[1.2,0],[-0.6,1.9],[0.6,1.9]])},
+ {id:'pc',name:'Celtic Cross',pos:P([[0,0],[0,0,90],[0,1.95],[-1.6,0],[0,-1.95],[1.6,0],[3.5,2.7],[3.5,0.9],[3.5,-0.9],[3.5,-2.7]])},
+ {id:'p12',name:'12 เดือน',pos:P([[-1.8,0],[-0.6,0],[0.6,0],[1.8,0],[-1.8,1.85],[-0.6,1.85],[0.6,1.85],[1.8,1.85],[-1.8,3.7],[-0.6,3.7],[0.6,3.7],[1.8,3.7]])}
+];
+const lsG=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
+let TS=Object.assign({cards:[],back:false,bg:false,spreads:PRESETS,cap:'',rev:true,sp:'pc'},lsG('kj-tarot',{}));
+const tsave=()=>{try{localStorage.setItem('kj-tarot',JSON.stringify(TS))}catch(e){}};
+const TT={sub:'table',slots:[],pool:[],mode:'',edSel:-1,edId:null,urls:{},sample:[],defBack:'',ready:false};
+/* IndexedDB แยกสำหรับรูปไพ่ */
+const TDB={db:null,open(){return new Promise((ok,no)=>{const r=indexedDB.open('kapook-tarot',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>{TDB.db=r.result;ok()};r.onerror=()=>no(r.error)})},
+  put(k,v){return new Promise((ok,no)=>{const t=TDB.db.transaction('img','readwrite');t.objectStore('img').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)})},
+  get(k){return new Promise((ok,no)=>{const r=TDB.db.transaction('img').objectStore('img').get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})},
+  del(k){return new Promise(ok=>{const t=TDB.db.transaction('img','readwrite');t.objectStore('img').delete(k);t.oncomplete=ok;t.onerror=ok})}};
+function mk(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function drawBack(){const c=mk(330,545),g=c.getContext('2d');const gr=g.createLinearGradient(0,0,0,545);gr.addColorStop(0,'#2b1240');gr.addColorStop(1,'#120720');g.fillStyle=gr;g.fillRect(0,0,330,545);g.strokeStyle='#d8b46a';g.lineWidth=4;g.strokeRect(14,14,302,517);g.lineWidth=1.5;g.strokeRect(24,24,282,497);g.translate(165,272);for(let i=0;i<24;i++){g.rotate(Math.PI/12);g.beginPath();g.moveTo(0,40);g.lineTo(0,110);g.stroke()}for(const r of[36,70,118]){g.beginPath();g.arc(0,0,r,0,7);g.stroke()}g.fillStyle='#f1d79a';g.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,rr=i%2?10:26;g.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}g.fill();return c.toDataURL('image/png')}
+function drawFace(i){const c=mk(330,545),g=c.getContext('2d');const gr=g.createRadialGradient(165,230,20,165,272,330);gr.addColorStop(0,'#f6ecd6');gr.addColorStop(1,'#cbb08a');g.fillStyle=gr;g.fillRect(0,0,330,545);g.strokeStyle='#7a5a2c';g.lineWidth=3;g.strokeRect(14,14,302,517);g.fillStyle='#4a2d12';g.textAlign='center';g.font='700 40px Mali, serif';g.fillText(ROMAN[i],165,80);g.font='700 28px Mali, serif';g.fillText(MAJOR[i],165,480);g.beginPath();g.arc(165,270,80,0,7);g.stroke();return c.toDataURL('image/png')}
+async function tInit(){
+  if(TT.ready)return;TT.defBack=drawBack();TT.sample=MAJOR.map((n,i)=>({id:'s'+i,n,u:drawFace(i)}));
+  try{await TDB.open();for(const c of TS.cards){const b=await TDB.get('c-'+c.id);if(b)TT.urls[c.id]=URL.createObjectURL(b)}
+    for(const k of['back','bg']){if(TS[k]){const b=await TDB.get(k);if(b)TT.urls[k]=URL.createObjectURL(b)}}}catch(e){TDB.db=null}
+  TT.ready=true;
+}
+const deck=()=>TS.cards.length?TS.cards.map(c=>({id:c.id,n:c.n,u:TT.urls[c.id]||''})):TT.sample;
+const backU=()=>TT.urls.back||TT.defBack;
+const bgU=()=>TT.urls.bg||'';
+const spread=()=>TS.spreads.find(s=>s.id===TS.sp)||TS.spreads[0];
+function rnd(n){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n}
+function shuffled(){const a=deck().slice();for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function newDeal(){TT.slots=new Array(spread().pos.length).fill(null);TT.pool=shuffled();TT.mode=''}
+const nextEmpty=()=>TT.slots.findIndex(s=>!s);
+function place(c,rev,open){const i=nextEmpty();if(i<0)return false;TT.slots[i]={c,rev:!!rev,open:!!open};TT.pool=TT.pool.filter(x=>x!==c);return true}
+function geom(pos,W,maxH){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(const p of pos){const hw=p.r%180?RATIO/2:.5,hh=p.r%180?.5:RATIO/2;x0=Math.min(x0,p.x-hw);x1=Math.max(x1,p.x+hw);y0=Math.min(y0,p.y-hh);y1=Math.max(y1,p.y+hh)}
+  if(!pos.length){x0=-.5;x1=.5;y0=-RATIO/2;y1=RATIO/2}
+  const pad=.45,bw=x1-x0+pad*2,bh=y1-y0+pad*2,s=Math.min(W/bw,maxH/bh);return{s,H:bh*s,ox:(W-(x1-x0)*s)/2-x0*s,oy:pad*s-y0*s,bw,bh}}
+function drawTable(el,full){
+  const sp=spread(),W=el.clientWidth||340,maxH=full?innerHeight:Math.min(innerHeight*.66,W*1.6);const g=geom(sp.pos,W,maxH);
+  const H=full?innerHeight:Math.max(g.H,220);el.style.height=H+'px';const oy=(H-g.H)/2+g.oy;
+  el.style.backgroundImage=bgU()?`url("${bgU()}")`:'';const cw=g.s,ch=g.s*RATIO;
+  el.innerHTML=sp.pos.map((p,i)=>{const st=TT.slots[i];const L=g.ox+p.x*g.s-cw/2,T=oy+p.y*g.s-ch/2,rot=p.r+(st&&st.rev?180:0);
+    return `<div class="tslot ${st?'':'empty'} ${st&&st.open?'open':''}" data-i="${i}" style="left:${L}px;top:${T}px;width:${cw}px;height:${ch}px;transform:rotate(${rot}deg);z-index:${p.r?2:1}"><div class="tinner"><div class="tface" style="${st?`background-image:url('${backU()}')`:''}">${st||full?'':`<span class="tnum">${i+1}</span>`}</div><div class="tface front" style="${st&&st.c.u?`background-image:url('${st.c.u}')`:''}"></div></div></div>`}).join('');
+}
+function namesHTML(){const l=TT.slots.map((s,i)=>s&&s.open?`${i+1}. ${esc(s.c.n)}${s.rev?' (กลับหัว)':''}`:null).filter(Boolean);return l.length?`<div class="note"><b>สำหรับคุณอ่าน (ไม่ติดไปในรูป)</b><br>${l.join('<br>')}</div>`:''}
+function seg(){return `<div class="seg">${[['table','🔮 โต๊ะไพ่'],['spread','📐 รูปแบบวาง'],['deck','🃏 สำรับไพ่']].map(([k,n])=>`<button class="${TT.sub===k?'on':''}" data-act="tSub" data-k="${k}">${n}</button>`).join('')}</div>`}
+VIEWS.tarot=()=>{
+  if(!TT.ready)return `<section class="card"><div class="empty"><i>🔮</i>กำลังเตรียมโต๊ะไพ่…</div></section>`;
+  if(!TT.slots.length)newDeal();
+  if(TT.sub==='spread')return seg()+edHTML();
+  if(TT.sub==='deck')return seg()+deckHTML();
+  const sp=spread(),filled=TT.slots.some(Boolean);
+  return seg()+`<section class="card stack" style="padding:10px"><div id="tTbl" class="ttable"></div></section>
+  <section class="card stack">
+    <label class="f">รูปแบบการวาง<select id="tSp">${TS.spreads.map(s=>`<option value="${esc(s.id)}" ${s.id===sp.id?'selected':''}>${esc(s.name)} (${s.pos.length} ใบ)</option>`).join('')}</select></label>
+    <div class="grid2"><button class="btn pri" data-act="tPick">👆 ให้ลูกค้าเลือก</button><button class="btn" data-act="tRand">🎲 สุ่มทันที</button><button class="btn" data-act="tReal">🃏 ใส่จากไพ่จริง</button><button class="btn" data-act="tShuffle">🔀 สับไพ่ใหม่</button></div>
+    <label class="row hint"><input type="checkbox" id="tRev" ${TS.rev?'checked':''} style="width:22px;height:22px"> มีไพ่กลับหัว</label>
+    ${TT.mode==='fan'?`<div class="hint">${nextEmpty()<0?'วางครบแล้ว แตะไพ่บนโต๊ะเพื่อเปิด':`แตะไพ่ทีละใบ เหลืออีก ${TT.slots.filter(s=>!s).length} ใบ`}</div><div class="fan">${TT.pool.map((c,k)=>`<button data-act="tFan" data-k="${k}" aria-label="ไพ่คว่ำใบที่ ${k+1}" style="background-image:url('${backU()}')"></button>`).join('')}</div>`:''}
+    ${TT.mode==='real'?`<div class="row"><input type="text" id="tQ" placeholder="ค้นชื่อไพ่" style="flex:1"><label class="row hint"><input type="checkbox" id="tRR" style="width:22px;height:22px"> กลับหัว</label></div><div class="cgrid" id="tRealG" style="max-height:340px;overflow:auto"></div>`:''}
+    ${filled?`<div class="grid2"><button class="btn" data-act="tOpenAll">เปิดทุกใบ</button><button class="btn" data-act="tClear">เริ่มใหม่</button><button class="btn pri" data-act="tSave">📤 ส่ง/บันทึกรูป</button><button class="btn" data-act="tShot">📸 โหมดแคปจอ</button></div>`:''}
+    <div id="tNames">${namesHTML()}</div>
+  </section>`;
+};
+function realHTML(){const q=($('#tQ')?.value||'').trim().toLowerCase();return TT.pool.filter(c=>!q||c.n.toLowerCase().includes(q)).map(c=>`<button data-act="tRealPick" data-id="${esc(c.id)}" style="border:0;background:none;padding:0;color:var(--muted);font-size:12px;cursor:pointer;text-align:center"><img src="${c.u}" alt="">${esc(c.n)}</button>`).join('')}
+AFTER.tarot=async()=>{
+  if(!TT.ready){await tInit();if(route()==='tarot')render();return}
+  const tb=$('#tTbl');if(tb)drawTable(tb);
+  const g=$('#tRealG');if(g)g.innerHTML=realHTML();
+  if(TT.sub==='spread')edDraw();
+};
+document.addEventListener('click',e=>{const s=e.target.closest('#tTbl .tslot');if(!s)return;const st=TT.slots[+s.dataset.i];if(!st)return;st.open=!st.open;s.classList.toggle('open',st.open);const n=$('#tNames');if(n)n.innerHTML=namesHTML()});
+document.addEventListener('change',e=>{
+  if(e.target.id==='tSp'){TS.sp=e.target.value;tsave();newDeal();render()}
+  if(e.target.id==='tRev'){TS.rev=e.target.checked;tsave()}
+});
+document.addEventListener('input',e=>{if(e.target.id==='tQ'){const g=$('#tRealG');if(g)g.innerHTML=realHTML()}});
+function ensureDeal(){if(!TT.slots.length||nextEmpty()<0)newDeal()}
+Object.assign(ACT,{
+  tSub:t=>{TT.sub=t.dataset.k;render()},
+  tShuffle:()=>{newDeal();render();toast('สับไพ่แล้ว')},
+  tPick:()=>{ensureDeal();TT.mode='fan';render()},
+  tFan:t=>{place(TT.pool[+t.dataset.k],TS.rev&&rnd(2)===1,false);render()},
+  tRand:()=>{newDeal();while(nextEmpty()>=0&&TT.pool.length)place(TT.pool[0],TS.rev&&rnd(2)===1,false);render()},
+  tReal:()=>{ensureDeal();TT.mode='real';render()},
+  tRealPick:t=>{const c=TT.pool.find(x=>x.id===t.dataset.id);if(!c)return;place(c,$('#tRR')?.checked,true);render()},
+  tOpenAll:()=>{TT.slots.forEach(s=>s&&(s.open=true));render()},
+  tClear:()=>{newDeal();render()},
+  tShot:()=>{const s=$('#tshot');s.hidden=false;drawTable($('#tshotTbl'),true)},
+  tShotClose:()=>{$('#tshot').hidden=true},
+  tSave:()=>tExport()
+});
+const imgC={};
+function ld(u){if(!imgC[u])imgC[u]=new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});return imgC[u]}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+async function tExport(){
+  if(!TT.slots.some(Boolean)){toast('ยังไม่มีไพ่บนโต๊ะ');return}
+  toast('กำลังสร้างรูป…');
+  try{const sp=spread(),W=1440,g0=geom(sp.pos,1,99);const H=Math.round(Math.max(1080,Math.min(2600,W*g0.bh/g0.bw)));
+    const g=geom(sp.pos,W,H),c=mk(W,H),x=c.getContext('2d');
+    if(bgU()){const im=await ld(bgU());const k=Math.max(W/im.width,H/im.height);x.drawImage(im,(W-im.width*k)/2,(H-im.height*k)/2,im.width*k,im.height*k);const v=x.createRadialGradient(W/2,H/2,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.75);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.45)');x.fillStyle=v;x.fillRect(0,0,W,H)}
+    else{const v=x.createRadialGradient(W/2,H*.4,10,W/2,H*.45,Math.max(W,H)*.8);v.addColorStop(0,'#4a1d3f');v.addColorStop(.55,'#2a1030');v.addColorStop(1,'#14081a');x.fillStyle=v;x.fillRect(0,0,W,H)}
+    const oy=(H-g.H)/2+g.oy,cw=g.s,ch=g.s*RATIO;
+    const order=sp.pos.map((p,i)=>i).sort((a,b)=>(sp.pos[a].r?1:0)-(sp.pos[b].r?1:0));
+    for(const i of order){const p=sp.pos[i],st=TT.slots[i];if(!st)continue;const im=await ld(st.open&&st.c.u?st.c.u:backU());
+      x.save();x.translate(g.ox+p.x*g.s,oy+p.y*g.s);x.rotate((p.r+(st.rev?180:0))*Math.PI/180);
+      x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=cw*.12;x.shadowOffsetY=cw*.05;rr(x,-cw/2,-ch/2,cw,ch,cw*.07);x.fillStyle='#000';x.fill();x.shadowColor='transparent';x.clip();
+      const k=Math.max(cw/im.width,ch/im.height);x.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);x.restore()}
+    if(TS.cap.trim()){x.font=`600 ${Math.round(W*.03)}px Mali, serif`;x.fillStyle='rgba(241,215,154,.85)';x.textAlign='right';x.fillText(TS.cap.trim(),W-W*.03,H-W*.03)}
+    const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92));const d=new Date();const name=`ไพ่-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.jpg`;
+    const f=new File([b],name,{type:'image/jpeg'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e&&e.name==='AbortError')return}}
+    saveFile(name,b,'image/jpeg');
+  }catch(e){toast('สร้างรูปไม่สำเร็จ ลองใช้โหมดแคปจอแทน')}
+}
+/* ---- รูปแบบการวาง ---- */
+const EW=10,EH=11.5,EX=-5,EY=-4.6;
+const edSp=()=>TS.spreads.find(s=>s.id===TT.edId)||spread();
+function edHTML(){const s=edSp();return `<section class="card stack">
+  <label class="f">เลือกรูปแบบที่จะแก้<select id="tEdSel">${TS.spreads.map(x=>`<option value="${esc(x.id)}" ${x.id===s.id?'selected':''}>${esc(x.name)} (${x.pos.length} ใบ)</option>`).join('')}</select></label>
+  <label class="f">ชื่อรูปแบบ<input type="text" id="tEdName" value="${esc(s.name)}"></label>
+  <div id="tEd" class="ted"></div>
+  <div class="hint">ลากกรอบเพื่อย้ายตำแหน่ง ตัวเลขคือลำดับที่ไพ่จะลงวาง</div>
+  <div class="grid2"><button class="btn" data-act="tEdAdd">+ เพิ่มตำแหน่ง</button><button class="btn" data-act="tEdRot">↻ หมุนใบที่เลือก</button><button class="btn" data-act="tEdRm">ลบใบที่เลือก</button><button class="btn" data-act="tEdNew">+ รูปแบบใหม่</button></div>
+  <button class="btn danger" data-act="tEdDel">ลบรูปแบบนี้</button></section>`}
+function edDraw(){const el=$('#tEd');if(!el)return;const s=edSp(),W=el.clientWidth||320,k=W/EW;el.style.height=EH*k+'px';
+  el.innerHTML=s.pos.map((p,i)=>`<div class="tep ${i===TT.edSel?'sel':''}" data-i="${i}" style="left:${(p.x-EX)*k-k/2}px;top:${(p.y-EY)*k-k*RATIO/2}px;width:${k}px;height:${k*RATIO}px;transform:rotate(${p.r}deg);z-index:${p.r?2:1}">${i+1}</div>`).join('')}
+let drag=null;
+document.addEventListener('pointerdown',e=>{const t=e.target.closest('#tEd .tep');if(!t)return;TT.edSel=+t.dataset.i;const p=edSp().pos[TT.edSel];drag={p,sx:e.clientX,sy:e.clientY,x:p.x,y:p.y,k:$('#tEd').clientWidth/EW,t};try{t.setPointerCapture(e.pointerId)}catch(err){}document.querySelectorAll('#tEd .tep').forEach(n=>n.classList.toggle('sel',n===t))});
+document.addEventListener('pointermove',e=>{if(!drag)return;const q=v=>Math.round(v*10)/10;drag.p.x=Math.max(EX+.5,Math.min(EX+EW-.5,q(drag.x+(e.clientX-drag.sx)/drag.k)));drag.p.y=Math.max(EY+.8,Math.min(EY+EH-.8,q(drag.y+(e.clientY-drag.sy)/drag.k)));drag.t.style.left=(drag.p.x-EX)*drag.k-drag.k/2+'px';drag.t.style.top=(drag.p.y-EY)*drag.k-drag.k*RATIO/2+'px'});
+document.addEventListener('pointerup',()=>{if(drag){drag=null;edChanged()}});
+function edChanged(){if(edSp().id===TS.sp)newDeal();tsave();edDraw()}
+document.addEventListener('change',e=>{if(e.target.id==='tEdSel'){TT.edId=e.target.value;TT.edSel=-1;render()}if(e.target.id==='tEdName'){edSp().name=e.target.value.trim()||'ไม่มีชื่อ';tsave()}});
+Object.assign(ACT,{
+  tEdAdd:()=>{const s=edSp();const l=s.pos[s.pos.length-1]||{x:-1.2,y:0};s.pos.push({x:Math.min(4.5,l.x+1.2),y:l.y,r:0});TT.edSel=s.pos.length-1;edChanged()},
+  tEdRot:()=>{const p=edSp().pos[TT.edSel];if(!p){toast('แตะเลือกใบก่อนนะคะ');return}p.r=p.r?0:90;edChanged()},
+  tEdRm:()=>{const s=edSp();if(TT.edSel<0||s.pos.length<2){toast('แตะเลือกใบก่อนนะคะ');return}s.pos.splice(TT.edSel,1);TT.edSel=-1;edChanged()},
+  tEdNew:()=>{const s={id:'u'+uid(),name:'รูปแบบใหม่',pos:[{x:0,y:0,r:0}]};TS.spreads=TS.spreads.concat([s]);TT.edId=s.id;TT.edSel=0;tsave();render()},
+  tEdDel:()=>{if(TS.spreads.length<2)return;const s=edSp();TS.spreads=TS.spreads.filter(x=>x!==s);if(TS.sp===s.id)TS.sp=TS.spreads[0].id;TT.edId=null;newDeal();tsave();render()}
+});
+/* ---- สำรับไพ่ ---- */
+function deckHTML(){return `<section class="card stack">
+  <h2>🃏 สำรับไพ่ของฉัน</h2>
+  <div class="hint">รูปเก็บในมือถือเครื่องนี้เท่านั้น ชื่อไพ่เห็นแค่คุณ ไม่ติดไปในรูปที่ส่งลูกค้า</div>
+  <div class="grid2"><label class="btn pri upbtn">อัปโหลดหน้าไพ่<input type="file" id="tFaces" accept="image/*" multiple></label><label class="btn upbtn">รูปหลังไพ่<input type="file" id="tBack" accept="image/*"></label><label class="btn upbtn">รูปผ้าปูโต๊ะ<input type="file" id="tBg" accept="image/*"></label><button class="btn" data-act="tBgReset">ผ้าปูเริ่มต้น</button></div>
+  <label class="f">ข้อความเล็กมุมล่างรูป (เว้นว่างได้)<input type="text" id="tCap" value="${esc(TS.cap)}" placeholder="เช่น พี่คิม ดูดวง"></label>
+  <div class="hint" id="tDeckMsg">${TS.cards.length?`มีไพ่ ${TS.cards.length} ใบ`:'ตอนนี้เป็นไพ่ตัวอย่าง 22 ใบ อัปโหลดของคุณแล้วไพ่ตัวอย่างจะหายไป'}</div>
+  <div class="cgrid">${deck().map((c,i)=>`<figure style="margin:0">${c.u?`<img src="${c.u}" alt="" loading="lazy">`:'<div class="ph"></div>'}${TS.cards.length?`<input type="text" data-tn="${i}" value="${esc(c.n)}" aria-label="ชื่อไพ่"><button class="btn sm ghost full" data-act="tDelCard" data-i="${i}" style="margin-top:4px">ลบ</button>`:`<small class="hint">${esc(c.n)}</small>`}</figure>`).join('')}</div>
+  ${TS.cards.length?`<button class="btn danger" data-act="tDelAll">ลบสำรับทั้งหมด</button>`:''}</section>`}
+async function shrink(file,maxW,maxH){const bmp=await createImageBitmap(file);const k=Math.min(1,maxW/bmp.width,maxH/bmp.height);const c=mk(Math.round(bmp.width*k),Math.round(bmp.height*k));c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);let b=await new Promise(ok=>c.toBlob(ok,'image/webp',.86));if(!b||b.type!=='image/webp')b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.88));return b}
+const nameOf=f=>f.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim();
+document.addEventListener('change',async e=>{const el=e.target;
+  if(el.dataset.tn!=null){const c=TS.cards[+el.dataset.tn];if(c){c.n=el.value.trim()||'ไม่มีชื่อ';tsave();newDeal()}return}
+  if(el.id==='tCap'){TS.cap=el.value;tsave();return}
+  if(!TDB.db&&/^t(Faces|Back|Bg)$/.test(el.id)){toast('เบราว์เซอร์นี้เก็บรูปไม่ได้');return}
+  if(el.id==='tFaces'&&el.files.length){const fs=[...el.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let k=0;
+    for(const f of fs){const m=$('#tDeckMsg');if(m)m.textContent=`กำลังเพิ่มไพ่ ${++k}/${fs.length}…`;try{const b=await shrink(f,700,1155);const id=uid();await TDB.put('c-'+id,b);TT.urls[id]=URL.createObjectURL(b);TS.cards.push({id,n:nameOf(f)})}catch(err){}}
+    tsave();newDeal();render();toast(`เพิ่มไพ่แล้ว รวม ${TS.cards.length} ใบ`)}
+  if((el.id==='tBack'||el.id==='tBg')&&el.files[0]){const k=el.id==='tBack'?'back':'bg';try{const b=await shrink(el.files[0],k==='bg'?1800:700,k==='bg'?1800:1155);await TDB.put(k,b);TT.urls[k]=URL.createObjectURL(b);TS[k]=true;tsave();render();toast(k==='bg'?'เปลี่ยนผ้าปูโต๊ะแล้ว':'เปลี่ยนหลังไพ่แล้ว')}catch(err){toast('ใส่รูปไม่สำเร็จ')}}
+});
+Object.assign(ACT,{
+  tBgReset:async()=>{TS.bg=false;delete TT.urls.bg;try{await TDB.del('bg')}catch(e){}tsave();render()},
+  tDelCard:async t=>{const c=TS.cards.splice(+t.dataset.i,1)[0];if(c){try{await TDB.del('c-'+c.id)}catch(e){}}tsave();newDeal();render()},
+  tDelAll:t=>{if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='แตะอีกครั้งเพื่อยืนยันลบทั้งสำรับ';return}Promise.all(TS.cards.map(c=>TDB.del('c-'+c.id))).then(()=>{TS.cards=[];tsave();newDeal();render();toast('ลบสำรับแล้ว')})}
+});
+addEventListener('resize',()=>{if(route()==='tarot'){const tb=$('#tTbl');if(tb)drawTable(tb);edDraw()}if(!$('#tshot').hidden)drawTable($('#tshotTbl'),true)});
+}
+</script>
+
 </body>
 </html>
