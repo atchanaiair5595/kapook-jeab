@@ -126,6 +126,14 @@ textarea{min-height:80px;resize:vertical}
 .slot.on{background:var(--sky-soft);border:2px solid var(--sky);color:var(--sky)}
 .slot.on::before,.slot.on::after{content:"";position:absolute;left:14%;right:14%;top:50%;height:5px;border-radius:5px;background:var(--pink);transform:rotate(45deg);opacity:.92}
 .slot.on::after{transform:rotate(-45deg)}
+.slot.em.on{color:transparent}
+.slot.em.on::before{content:attr(data-s);left:0;right:0;top:0;bottom:0;height:auto;display:grid;place-items:center;font-size:26px;background:none;transform:none;opacity:1;color:var(--ink)}
+.slot.em.on::after{display:none}
+.slot.pick{outline:3px solid var(--accent);outline-offset:3px;background:var(--soft);color:var(--ink)}
+.gstage{display:flex;align-items:center;gap:10px}
+.gem{font-size:46px;line-height:1;flex:none}
+.gbub{background:var(--soft);border-radius:16px 16px 16px 4px;padding:8px 12px;font-size:14px;min-width:0}
+@media (prefers-reduced-motion:no-preference){.gem{animation:bob 2.4s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-4px)}}}
 .bar{height:12px;background:var(--soft);border-radius:99px;overflow:hidden}
 .bar>span{display:block;height:100%;background:var(--sky);border-radius:99px}
 .bar.y>span{background:var(--accent)} .bar.p>span{background:var(--pink)} .bar.g>span{background:var(--good)}
@@ -560,19 +568,35 @@ VIEWS.value=()=>valueCard(false)+`<section class="card stack"><h2>เคล็�
 AFTER.value=()=>vcOut();
 
 /* ----- savings ----- */
-function goalAmounts(g){const n=+g.count||0;return Array.from({length:n},(_,i)=>g.mode==='step'?num(g.slot)*(i+1):num(g.slot))}
+function goalAmounts(g){if(Array.isArray(g.amts))return g.amts;const n=+g.count||0;return Array.from({length:n},(_,i)=>g.mode==='step'?num(g.slot)*(i+1):num(g.slot))}
 function goalSaved(g){const a=goalAmounts(g);return (g.marks||[]).reduce((s,i)=>s+(a[i]||0),0)}
+const STAMPS=['❌','🐥','⭐','💖','🌸','🪙'];
+const dPlus=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const durTH=n=>n<60?`${n} วัน`:n<365?`${n} วัน (ราว ${fmt(n/30,1)} เดือน)`:`${n} วัน (ราว ${fmt(n/365,1)} ปี)`;
+function genRange(min,max,target){
+  min=Math.max(1,Math.round(min));max=Math.max(min,Math.round(max));target=Math.round(target);
+  const step=(min%50===0&&max%50===0)?50:(min%10===0&&max%10===0)?10:1;const out=[];let sum=0;
+  while(sum<target&&out.length<800){const rem=target-sum;
+    if(rem<=max){if(rem<min&&out.length)out[out.length-1]+=rem;else out.push(rem);sum=target;break}
+    const v=Math.min(max,min+Math.round(Math.random()*(max-min)/step)*step);out.push(v);sum+=v}
+  return sum>=target?out:null;
+}
+function goalStage(p){return p>=100?['🏆','ครบเป้าแล้ว เก่งที่สุดเลย! 🎉']:p>=75?['🐔','ใกล้ถึงแล้ว อีกนิดเดียวเอง!']:p>=50?['🐤','เกินครึ่งทางแล้ว สู้ๆ นะ']:p>=25?['🐥','เจี๊ยบเริ่มโตแล้ว ไปต่อกัน']:p>0?['🐣','เริ่มต้นได้สวย ฝากต่ออีกนิดนะ']:['🥚','แตะช่องแรก เพื่อฟักไข่ใบนี้กัน']}
 VIEWS.savings=()=>{
   const goals=D('savings').goals;
   return `<button class="btn pri full" data-act="goalNew">+ สร้างตารางออมใหม่</button>
-  ${goals.length?goals.map(g=>{const a=goalAmounts(g);const total=a.reduce((s,v)=>s+v,0);const saved=goalSaved(g);const pct=total?saved/total*100:0;const done=(g.marks||[]).length;
+  ${goals.length?goals.map(g=>{const a=goalAmounts(g);const total=a.reduce((s,v)=>s+v,0);const saved=goalSaved(g);const pct=total?saved/total*100:0;const marks=g.marks||[];const done=marks.length;const left=a.length-done;
+    const st=goalStage(pct);const stamp=g.stamp&&g.stamp!=='❌'?g.stamp:'';
+    const ds=g.created?Math.max(1,Math.round((new Date(today())-new Date(g.created))/864e5)+1):1;const pace=saved/ds;const eta=pace>0?Math.ceil((total-saved)/pace):0;
     return `<section class="card stack">
-      <div class="between"><h2><span>${esc(g.icon||'🐷')}</span><span class="grow">${esc(g.name)}</span></h2><button class="btn sm ghost" data-act="goalMenu" data-id="${g.id}" aria-label="ตัวเลือก">⋯</button></div>
+      <div class="between"><h2><span>${esc(g.icon||'🐷')}</span><span class="grow">${esc(g.name)}</span></h2><button class="btn sm ghost" data-act="goalMenu" data-id="${g.id}" aria-label="ตั้งค่าตารางนี้">⚙️</button></div>
+      <div class="gstage"><span class="gem">${st[0]}</span><div class="gbub">${st[1]}</div></div>
       <div class="between"><div><div class="big num">${fmt(saved,0)}</div><div class="hint">จาก ${fmt(total,0)} บาท · เหลืออีก ${fmt(total-saved,0)} บาท</div></div><span class="pill ${pct>=100?'good':'sky'}">${done}/${a.length} ช่อง · ${fmt(pct,0)}%</span></div>
       <div class="bar"><span style="width:${clamp(pct,0,100)}%"></span></div>
-      <div class="slots">${a.map((v,i)=>`<button class="slot ${(g.marks||[]).includes(i)?'on':''}" data-act="slot" data-id="${g.id}" data-i="${i}" aria-pressed="${(g.marks||[]).includes(i)}">${fmt(v,0)}</button>`).join('')}</div>
-      ${pct>=100?`<div class="note">ครบเป้าแล้ว เก่งมากค่ะ! 🎉</div>`:''}
-    </section>`}).join(''):`<section class="card empty"><i>🐣</i>ยังไม่มีตารางออม<br>ลองสร้างตารางแรก เช่น ช่องละ 100 บาท 50 ช่อง = 5,000 บาท</section>`}`;
+      ${pct<100?`<div class="hint">🗓️ เหลือ ${left} ช่อง ฝากวันละช่องจะครบประมาณ ${dTH(dPlus(left))}${saved>0?`<br>🐾 ตอนนี้ฝากเฉลี่ยวันละ ${fmt(pace,0)} บาท ถ้าฝากแบบนี้ต่อไป จะถึงเป้าในอีก ${durTH(eta)}`:''}</div>
+      <button class="btn sm" data-act="goalPick" data-id="${g.id}">🎲 วันนี้ฝากช่องไหนดี</button>`:''}
+      <div class="slots" id="slots-${g.id}">${a.map((v,i)=>`<button class="slot ${stamp?'em':''} ${marks.includes(i)?'on':''}" ${stamp?`data-s="${stamp}"`:''} data-act="slot" data-id="${g.id}" data-i="${i}" aria-pressed="${marks.includes(i)}" aria-label="${fmt(v,0)} บาท">${fmt(v,0)}</button>`).join('')}</div>
+    </section>`}).join(''):`<section class="card empty"><i>🐣</i>ยังไม่มีตารางออม<br>ลองสร้างตารางแรก เช่น ฝากวันละ 100–500 บาท จนครบ 30,000 บาท</section>`}`;
 };
 
 /* ----- people / pay ----- */
@@ -795,6 +819,8 @@ VIEWS.menu=()=>`<section class="tiles">
     <a class="tile" href="#farm"><i>🐔</i>สวนผัก & ไก่<small>คำนวณอาหารไก่</small></a>
     <a class="tile" href="#side"><i>♻️</i>รายได้เสริม<small>ขยะมีค่า</small></a>
     <a class="tile" href="#stock"><i>📈</i>ความรู้หุ้น<small>มือใหม่</small></a>
+    <a class="tile" href="#stocklab"><i>🧪</i>พอร์ตหุ้นทดลอง<small>เงินสมมติ</small></a>
+    <a class="tile" href="#insure"><i>🛡️</i>ประกันออมทรัพย์<small>เทียบเบี้ยและผลตอบแทน</small></a>
   </div></section>`;
 
 VIEWS.wallets=()=>{
@@ -931,19 +957,35 @@ function payView(id){
 /* goal */
 let GF=null;
 function goalForm(){
-  GF={name:'',icon:'🐷',mode:'equal',slot:'100',count:'50'};ST.GF=GF;goalRender();
+  GF={name:'',icon:'🐷',mode:'range',slot:'100',count:'50',min:'100',max:'500',target:'30000',stamp:'🐥'};ST.GF=GF;goalRender();
+}
+function gfInfo(){
+  if(GF.mode==='range'){const mn=num(GF.min),mx=num(GF.max),tg=num(GF.target);
+    if(!(mn>0&&mx>=mn&&tg>0))return 'ใส่ยอดต่ำสุด ยอดสูงสุด และเป้าหมายให้ครบ (ยอดสูงสุดต้องไม่น้อยกว่ายอดต่ำสุด)';
+    const n=Math.ceil(tg/((mn+mx)/2)),fast=Math.ceil(tg/mx),slow=Math.ceil(tg/mn);
+    return `🎯 เป้าหมาย <b>${fmt(tg,0)} บาท</b> ได้ประมาณ <b>${n} ช่อง</b><br>🗓️ ฝากวันละช่อง ถึงเป้าในราว <b>${durTH(n)}</b><br>📍 ถ้าเริ่มวันนี้ จะครบประมาณ <b>${dTH(dPlus(n))}</b><br><span class="hint">ฝากวันละ ${fmt(mx,0)} บาททุกวัน เร็วสุด ${durTH(fast)} · วันละ ${fmt(mn,0)} บาททุกวัน ช้าสุด ${durTH(slow)}</span>${n>800?'<br><span class="out">เกิน 800 ช่อง ลองลดเป้าหมายหรือเพิ่มยอดต่อวัน</span>':''}`}
+  const a=goalAmounts(GF);const total=a.reduce((s,v)=>s+v,0);
+  return `🎯 รวมเมื่อครบ <b>${fmt(total,0)} บาท</b> · ${a.length} ช่อง${a.length?`<br>🗓️ ฝากวันละช่อง ใช้เวลา <b>${durTH(a.length)}</b> ครบประมาณ ${dTH(dPlus(a.length))}`:''}`;
 }
 function goalRender(){
-  const a=goalAmounts(GF);const total=a.reduce((s,v)=>s+v,0);
-  openSheet(sh('ตารางออมใหม่',`
+  const m=GF.mode;
+  openSheet(sh('🐣 ตารางออมใหม่',`
     <label class="f">ออมเพื่อ<input type="text" id="gfN" data-bind="GF.name" value="${esc(GF.name)}" placeholder="เช่น กองทุนฉุกเฉิน, ค่าเทอมลูก" autofocus></label>
-    <div class="chips">${['🐷','🎒','🏠','🚗','🧳','🆘','🎁','📱'].map(i=>`<button class="chip ${GF.icon===i?'on':''}" data-act="gfI" data-i="${i}">${i}</button>`).join('')}</div>
-    <div class="seg"><button class="${GF.mode==='equal'?'on':''}" data-act="gfM" data-m="equal">ช่องละเท่ากัน</button><button class="${GF.mode==='step'?'on':''}" data-act="gfM" data-m="step">ไล่ระดับ 1,2,3…</button></div>
-    <div class="grid2"><label class="f">${GF.mode==='equal'?'ช่องละ (บาท)':'ช่องแรก (บาท)'}<input type="number" inputmode="decimal" id="gfS" data-bind="GF.slot" data-live="gf" value="${esc(GF.slot)}"></label><label class="f">จำนวนช่อง<input type="number" inputmode="numeric" id="gfC" data-bind="GF.count" data-live="gf" value="${esc(GF.count)}"></label></div>
-    <div class="res" id="gfout">รวมเมื่อครบ <b>${fmt(total,0)} บาท</b></div>
-    ${GF.mode==='step'?`<div class="hint">เช่น ช่องแรก 10 บาท: ช่องที่ 2 = 20, ช่องที่ 3 = 30 … ฝากช่องไหนก่อนก็ได้</div>`:''}
+    <div class="chips">${['🐷','🎒','🏠','🚗','🧳','🆘','🎁','📱','🛡️','💍'].map(i=>`<button class="chip ${GF.icon===i?'on':''}" data-act="gfI" data-i="${i}">${i}</button>`).join('')}</div>
+    <div class="seg"><button class="${m==='range'?'on':''}" data-act="gfM" data-m="range">สุ่มในช่วง</button><button class="${m==='equal'?'on':''}" data-act="gfM" data-m="equal">เท่ากันทุกช่อง</button><button class="${m==='step'?'on':''}" data-act="gfM" data-m="step">ไล่ระดับ</button></div>
+    ${m==='range'?`<div class="grid2"><label class="f">ฝากต่ำสุดต่อวัน (บาท)<input type="number" inputmode="decimal" id="gfMin" data-bind="GF.min" data-live="gf" value="${esc(GF.min)}"></label><label class="f">ฝากสูงสุดต่อวัน (บาท)<input type="number" inputmode="decimal" id="gfMax" data-bind="GF.max" data-live="gf" value="${esc(GF.max)}"></label></div>
+      <label class="f">เป้าหมายรวม (บาท)<input type="number" inputmode="decimal" id="gfT" data-bind="GF.target" data-live="gf" value="${esc(GF.target)}"></label>`
+    :`<div class="grid2"><label class="f">${m==='equal'?'ช่องละ (บาท)':'ช่องแรก (บาท)'}<input type="number" inputmode="decimal" id="gfS" data-bind="GF.slot" data-live="gf" value="${esc(GF.slot)}"></label><label class="f">จำนวนช่อง<input type="number" inputmode="numeric" id="gfC" data-bind="GF.count" data-live="gf" value="${esc(GF.count)}"></label></div>`}
+    <div class="res" id="gfout">${gfInfo()}</div>
+    ${m==='range'?`<div class="hint">แต่ละช่องจะสุ่มยอดให้อยู่ในช่วงที่ตั้งไว้ วันไหนมีมากเลือกช่องใหญ่ วันไหนมีน้อยเลือกช่องเล็ก ฝากช่องไหนก่อนก็ได้</div>`:m==='step'?`<div class="hint">เช่น ช่องแรก 10 บาท: ช่องที่ 2 = 20, ช่องที่ 3 = 30 … ฝากช่องไหนก่อนก็ได้</div>`:''}
+    <div><div class="hint" style="margin-bottom:4px">ตราประทับเมื่อฝากแล้ว</div><div class="chips">${STAMPS.map(x=>`<button class="chip ${GF.stamp===x?'on':''}" data-act="gfStamp" data-x="${x}">${x==='❌'?'❌ กากบาท':x}</button>`).join('')}</div></div>
     <button class="btn pri full" data-act="gfSave">สร้างตาราง</button>`));
 }
+function goalMenuOpen(id){const g=D('savings').goals.find(x=>x.id===id);if(!g)return;
+  openSheet(sh('⚙️ ตั้งค่าตาราง',`<label class="f">ชื่อเป้าหมาย<input type="text" id="geN" value="${esc(g.name)}"></label>
+    <div><div class="hint" style="margin-bottom:4px">ตราประทับเมื่อฝากแล้ว</div><div class="chips">${STAMPS.map(x=>`<button class="chip ${(g.stamp||'❌')===x?'on':''}" data-act="geStamp" data-id="${g.id}" data-x="${x}">${x==='❌'?'❌ กากบาท':x}</button>`).join('')}</div></div>
+    <button class="btn pri full" data-act="geSave" data-id="${g.id}">บันทึก</button>
+    <button class="btn full" data-act="goalReset" data-id="${g.id}">ล้างตราประทับทั้งหมด</button><button class="btn danger full" data-act="goalDelAsk" data-id="${g.id}">ลบตารางนี้</button><div id="confirmBox"></div>`))}
 /* debt */
 let DF=null;
 function debtForm(d){
@@ -1020,15 +1062,28 @@ const ACT={
   slot:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);const i=+t.dataset.i;g.marks=g.marks||[];const k=g.marks.indexOf(i);
     if(k>=0)g.marks.splice(k,1);else g.marks.push(i);save('savings');
     const on=k<0;t.classList.toggle('on',on);t.setAttribute('aria-pressed',on);
-    if(on){const a=goalAmounts(g);toast(`ฝากแล้ว ${fmt(a[i],0)} บาท · รวม ${fmt(goalSaved(g),0)} บาท`)}
+    if(on){const a=goalAmounts(g);toast(`${g.stamp&&g.stamp!=='❌'?g.stamp:'🐥'} ฝากแล้ว ${fmt(a[i],0)} บาท · รวม ${fmt(goalSaved(g),0)} บาท`)}
     setTimeout(render,250)},
   goalNew:()=>goalForm(),
   gfI:t=>{GF.icon=t.dataset.i;goalRender()},
-  gfM:t=>{GF.mode=t.dataset.m;if(GF.mode==='step'&&num(GF.slot)>=100){GF.slot='10'}goalRender()},
-  gfSave:()=>{const n=Math.round(num(GF.count));if(!GF.name.trim()){toast('ตั้งชื่อเป้าหมายก่อนนะคะ');return}if(!(n>0&&n<=400&&num(GF.slot)>0)){toast('จำนวนช่อง 1–400 และใส่จำนวนเงินต่อช่อง');return}
-    D('savings').goals.unshift({id:uid(),name:GF.name.trim(),icon:GF.icon,mode:GF.mode,slot:num(GF.slot),count:n,marks:[],created:today()});save('savings');closeSheet();render()},
-  goalMenu:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);openSheet(sh(esc(g.name),`<button class="btn full" data-act="goalReset" data-id="${g.id}">ล้างกากบาททั้งหมด</button><button class="btn danger full" data-act="goalDelAsk" data-id="${g.id}">ลบตารางนี้</button><div id="confirmBox"></div>`))},
-  goalReset:t=>confirmBox('ล้างกากบาททั้งหมดของตารางนี้ใช่ไหม','goalResetOk',t.dataset.id),
+  gfM:t=>{GF.mode=t.dataset.m;if(GF.mode==='step'&&num(GF.slot)>=100){GF.slot='10'}if(GF.mode==='equal'&&num(GF.slot)<50){GF.slot='100'}goalRender()},
+  gfStamp:t=>{GF.stamp=t.dataset.x;goalRender()},
+  gfSave:()=>{if(!GF.name.trim()){toast('ตั้งชื่อเป้าหมายก่อนนะคะ');$('#gfN')?.focus();return}
+    const base={id:uid(),name:GF.name.trim(),icon:GF.icon,mode:GF.mode,stamp:GF.stamp||'❌',marks:[],created:today()};
+    if(GF.mode==='range'){const mn=num(GF.min),mx=num(GF.max),tg=num(GF.target);
+      if(!(mn>0&&mx>=mn&&tg>0)){toast('ใส่ยอดต่ำสุด สูงสุด และเป้าหมายให้ครบ');return}
+      const amts=genRange(mn,mx,tg);if(!amts){toast('เป้าหมายนี้ต้องใช้เกิน 800 ช่อง ลองลดเป้าหรือเพิ่มยอดต่อวัน');return}
+      Object.assign(base,{min:mn,max:mx,target:tg,amts,count:amts.length});
+    }else{const n=Math.round(num(GF.count));if(!(n>0&&n<=800&&num(GF.slot)>0)){toast('จำนวนช่อง 1–800 และใส่จำนวนเงินต่อช่อง');return}
+      Object.assign(base,{slot:num(GF.slot),count:n})}
+    D('savings').goals.unshift(base);save('savings');closeSheet();render()},
+  goalMenu:t=>goalMenuOpen(t.dataset.id),
+  geStamp:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);if(!g)return;const n=$('#geN')?.value;if(n&&n.trim())g.name=n.trim();g.stamp=t.dataset.x;save('savings');dirty=true;goalMenuOpen(g.id)},
+  geSave:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);if(!g)return;const n=($('#geN').value||'').trim();if(n)g.name=n;save('savings');closeSheet();render()},
+  goalPick:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);if(!g)return;const a=goalAmounts(g),m=g.marks||[];const free=a.map((_,i)=>i).filter(i=>!m.includes(i));if(!free.length)return;
+    const i=free[Math.floor(Math.random()*free.length)];document.querySelectorAll('.slot.pick').forEach(e=>e.classList.remove('pick'));
+    const el=document.querySelector(`#slots-${g.id} [data-i="${i}"]`);if(el){el.classList.add('pick');el.scrollIntoView({block:'center',behavior:'smooth'})}toast(`วันนี้ลองฝาก ${fmt(a[i],0)} บาทไหมคะ 🐥`)},
+  goalReset:t=>confirmBox('ล้างตราประทับทั้งหมดของตารางนี้ใช่ไหม ยอดที่ฝากจะกลับเป็น 0','goalResetOk',t.dataset.id),
   goalResetOk:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);g.marks=[];save('savings');closeSheet();render()},
   goalDelAsk:t=>confirmBox('ลบตารางออมนี้ใช่ไหม ลบแล้วกู้คืนไม่ได้','goalDel',t.dataset.id),
   goalDel:t=>{const s=D('savings');s.goals=s.goals.filter(x=>x.id!==t.dataset.id);save('savings');closeSheet();render()},
@@ -1138,7 +1193,7 @@ const ACT={
 };
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const f=ACT[t.dataset.act];if(f){if(t.tagName==='BUTTON'||t.tagName==='A')e.preventDefault();f(t,e)}});
 document.addEventListener('input',e=>{const el=e.target;if(el.dataset.bind){setPath(el.dataset.bind,el.type==='checkbox'?el.checked:el.value);const l=el.dataset.live;
-  if(l==='vc')vcOut();else if(l==='vcAll')render();else if(l==='lc')lcOut();else if(l==='dx')dxOut();else if(l==='gf'){const a=goalAmounts(GF);$('#gfout').innerHTML=`รวมเมื่อครบ <b>${fmt(a.reduce((s,v)=>s+v,0),0)} บาท</b>`}}});
+  if(l==='vc')vcOut();else if(l==='vcAll')render();else if(l==='lc')lcOut();else if(l==='dx')dxOut();else if(l==='gf'){$('#gfout').innerHTML=gfInfo()}}});
 document.addEventListener('change',async e=>{const el=e.target;
   if(el.dataset.bind&&(el.tagName==='SELECT'||el.type==='checkbox')){setPath(el.dataset.bind,el.type==='checkbox'?el.checked:el.value);if(el.dataset.live==='vcAll')render();else if(el.dataset.live==='vc')vcOut();else if(el.dataset.live==='lc')lcOut()}
   if(el.id==='rpM'&&el.value){ST.RP=el.value;render()}
@@ -1807,7 +1862,7 @@ VIEWS.stock=()=>{const hi=D('debts').list.filter(d=>num(d.rate)>15&&num(d.balanc
   <section class="card stack"><h2>🧮 ลองคิดเล่น: ทยอยลงทุนรายเดือน</h2><div class="grid2">${inp('dca','monthly','ลงทุนเดือนละ (บาท)',1000)}${inp('dca','years','นานกี่ปี',10)}${inp('dca','ret','ผลตอบแทนสมมติ (%/ปี)',5)}</div><div id="dcaOut"></div></section>
   <section class="card stack"><h2>🧮 ลองคิดเล่น: เงินปันผล</h2><div class="grid2">${inp('div','shares','จำนวนหุ้น',1000)}${inp('div','price','ราคาต่อหุ้น (บาท)',10)}${inp('div','dps','ปันผลต่อหุ้นต่อปี (บาท)',0.5)}</div><div id="divOut"></div></section>
   <section class="card stack"><h2>🚨 กลโกงที่ต้องระวัง</h2><div>• การันตีผลตอบแทนสูง เช่น 5–10% ต่อเดือน</div><div>• ชวนลงทุนผ่าน LINE, Facebook หรือโทรมา แล้วเร่งให้รีบโอน</div><div>• ให้โอนเงินเข้าบัญชีชื่อบุคคล แทนที่จะเป็นชื่อบริษัทหลักทรัพย์</div><div>• แอปหรือเว็บเทรดที่ไม่มีชื่ออยู่ในรายชื่อของ ก.ล.ต.</div><div class="note">ก่อนโอนเงินทุกครั้ง ตรวจชื่อบริษัทหรือผู้แนะนำการลงทุนที่ “SEC Check First” ของ ก.ล.ต.</div></section>
-  <section class="card stack"><h2>🔗 แหล่งเรียนรู้ฟรี</h2><div class="row">${ext('https://www.setinvestnow.com','SET Investnow','sm pri')}${ext('https://elearning.set.or.th','คอร์สออนไลน์ SET','sm')}${ext('https://www.settrade.com','Settrade ดูราคาหุ้น','sm')}${ext('https://www.sec.or.th','ก.ล.ต.','sm')}</div>
+  <section class="card stack"><h2>🔗 แหล่งเรียนรู้ฟรี</h2><div class="row"><a class="btn sm pri" href="#stocklab">🧪 ไปพอร์ตหุ้นทดลอง</a>${ext('https://www.setinvestnow.com','SET Investnow','sm')}${ext('https://elearning.set.or.th','คอร์สออนไลน์ SET','sm')}${ext('https://www.settrade.com','Settrade ดูราคาหุ้น','sm')}${ext('https://www.sec.or.th','ก.ล.ต.','sm')}</div>
     <div class="hint">หน้านี้เป็นความรู้พื้นฐาน ไม่ใช่คำแนะนำให้ซื้อหรือขายหลักทรัพย์ตัวใด การลงทุนมีความเสี่ยง ผู้ลงทุนควรศึกษาข้อมูลก่อนตัดสินใจ</div></section>`};
 AFTER.stock=()=>{OUT.dca();OUT.div()};
 
@@ -1823,6 +1878,128 @@ Object.assign(ACT,{
   bfAp:t=>{BF.ap=t.dataset.a;render()},
   bfBuy:t=>{const r=recOf(t.dataset.id);r&&addTodo('🛒',`ซื้อของทำ${r.n}: ${r.ing.map(x=>x.split(' (')[0]).join(', ')}`)},
   bfPlan:()=>{const p=[];while(p.length<7){const r=RECS[Math.floor(Math.random()*RECS.length)];if(p[p.length-1]!==r.id&&p.filter(x=>x===r.id).length<1)p.push(r.id)}C('bf').plan=p;save('calc');render()}
+});
+}
+</script>
+
+<style>
+/* ---- เฟส 3: ประกันออมทรัพย์ + พอร์ตหุ้นทดลอง (ธ.ค. 2569) ---- */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cmp>.opt{min-width:0;padding:10px}
+.cmp .f input{padding:8px 10px}
+.cmp .kv{font-size:13px;flex-wrap:wrap}
+.win{border-color:var(--good)!important;background:var(--good-soft)}
+.pos{border:1.5px solid var(--line);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.pos .row input{max-width:120px;min-height:38px;padding:6px 10px}
+</style>
+<script>
+'use strict';
+{
+Object.assign(VIEW_META,{insure:{t:'ประกันออมทรัพย์',back:1},stocklab:{t:'พอร์ตหุ้นทดลอง',back:1}});
+Object.assign(SUB,{insure:()=>'เทียบเบี้ย ระยะเวลาส่ง และผลตอบแทน',stocklab:()=>'ฝึกซื้อขายด้วยเงินสมมติ ไม่ใช้เงินจริง'});
+DEF.paper={start:100000,cash:100000,pos:[],log:[]};
+const C=g=>{const d=D('calc');return d[g]||(d[g]={})};
+const kv=(a,b,cls)=>`<div class="kv"><span>${a}</span><b class="${cls||''}">${b}</b></div>`;
+const ext=(href,label,cls)=>`<a class="btn ${cls||''}" href="${href}" target="_blank" rel="noopener">${label}</a>`;
+
+/* ======================= 🛡️ ประกันออมทรัพย์ ======================= */
+const INS_DEF={a:{prem:12000,pay:10,term:15,back:0,end:140000,sum:100000},b:{prem:12000,pay:5,term:10,back:0,end:66000,sum:60000}};
+const iv=(p,k)=>{const v=C('ins')[p+'_'+k];return v==null||v===''?INS_DEF[p][k]:num(v)};
+const iin=(p,k,label)=>`<label class="f">${label}<input type="number" inputmode="decimal" id="ins-${p}-${k}" data-ins="${p}_${k}" value="${esc(C('ins')[p+'_'+k]??INS_DEF[p][k])}"></label>`;
+function irr(cf){let lo=-0.95,hi=1;const f=r=>cf.reduce((s,v,t)=>s+v/Math.pow(1+r,t),0);if(f(lo)*f(hi)>0)return null;for(let i=0;i<80;i++){const m=(lo+hi)/2;if(f(lo)*f(m)<=0)hi=m;else lo=m}return (lo+hi)/2}
+function insCalc(p){
+  const prem=iv(p,'prem'),pay=Math.round(iv(p,'pay')),term=Math.max(Math.round(iv(p,'term')),pay),back=iv(p,'back'),end=iv(p,'end'),sum=iv(p,'sum');
+  const tax=clamp(num(C('ins').tax??0),0,35),bank=num(C('ins').bank??1.5);
+  if(!(prem>0&&pay>0&&term>0))return null;
+  const paid=prem*pay,got=back*term+end;const taxOk=term>=10;const taxYear=taxOk?Math.min(prem,100000)*tax/100:0;
+  const cf=[],cf2=[];for(let t=0;t<=term;t++){let v=0;if(t<pay)v-=prem;if(t>=1)v+=back;if(t===term)v+=end;cf.push(v);cf2.push(v+(t<pay?taxYear:0))}
+  let fv=0;for(let t=0;t<pay;t++)fv+=prem*Math.pow(1+bank/100,term-t);
+  return{prem,pay,term,sum,paid,got,gain:got-paid,r:irr(cf),r2:taxYear>0?irr(cf2):null,taxAll:taxYear*pay,taxOk,fv,bank};
+}
+const pc=r=>r==null?'คำนวณไม่ได้':fmt(r*100)+'% ต่อปี';
+function insOut(){const el=$('#insOut');if(!el)return;const A=insCalc('a'),B=insCalc('b');
+  const col=(n,x,win)=>x?`<div class="opt ${win?'win':''}"><b>${n}${win?' ⭐':''}</b>
+    ${kv('จ่ายเบี้ยรวม',fmt(x.paid,0))}${kv('ได้เงินคืนรวม',fmt(x.got,0))}${kv('ส่วนต่าง',fmt(x.gain,0),x.gain>=0?'in':'out')}
+    ${kv('ผลตอบแทนเฉลี่ย',pc(x.r))}${x.r2!=null?kv('รวมสิทธิลดหย่อนภาษี',pc(x.r2),'in'):''}
+    ${x.taxAll>0?kv('ประหยัดภาษีรวม',fmt(x.taxAll,0),'in'):''}
+    ${kv(`ถ้าฝากธนาคาร ${fmt(x.bank)}%`,fmt(x.fv,0))}
+    ${kv('คุ้มครองชีวิต',fmt(x.sum,0))}${kv('เงินจมนาน',x.term+' ปี')}</div>`:`<div class="opt hint">${n}: ใส่เบี้ย จำนวนปีที่จ่าย และปีที่คุ้มครองให้ครบ</div>`;
+  const ra=A&&(A.r2??A.r),rb=B&&(B.r2??B.r);const wa=ra!=null&&rb!=null&&ra>rb,wb=ra!=null&&rb!=null&&rb>ra;
+  let msg='';
+  if(A&&B&&ra!=null&&rb!=null){const w=wa?A:B,n=wa?'แบบ A':'แบบ B';
+    msg=ra===rb?'สองแบบให้ผลตอบแทนเท่ากัน ดูที่ระยะเวลาและความคุ้มครองแทน':`<b>${n}</b> ให้ผลตอบแทนเฉลี่ยต่อปีสูงกว่า${w.got+w.taxAll<w.fv?' แต่เงินที่ได้ยังน้อยกว่าการฝากธนาคารตามดอกเบี้ยที่ใส่ไว้ สิ่งที่ได้เพิ่มคือความคุ้มครองชีวิต':''}`}
+  el.innerHTML=`<div class="cmp">${col('🅰️ แบบ A',A,wa)}${col('🅱️ แบบ B',B,wb)}</div>${msg?`<div class="note">${msg}</div>`:''}
+    ${[A,B].some(x=>x&&!x.taxOk&&num(C('ins').tax)>0)?'<div class="note warn">แบบที่คุ้มครองไม่ถึง 10 ปี ใช้ลดหย่อนภาษีไม่ได้ จึงไม่ได้นับสิทธิภาษีให้</div>':''}`;
+}
+VIEWS.insure=()=>`<section class="card stack"><h2>🛡️ เทียบประกันออมทรัพย์ 2 แบบ</h2>
+  <div class="hint">ตัวเลขที่ใส่ไว้เป็นตัวอย่าง ให้แก้เป็นตัวเลขจริงจากใบเสนอขายของตัวแทน</div>
+  <div class="cmp">${['a','b'].map(p=>`<div class="opt"><b>${p==='a'?'🅰️ แบบ A':'🅱️ แบบ B'}</b>${iin(p,'prem','เบี้ยต่อปี (บาท)')}${iin(p,'pay','จ่ายเบี้ยกี่ปี')}${iin(p,'term','คุ้มครองกี่ปี')}${iin(p,'back','เงินคืนระหว่างทาง ต่อปี')}${iin(p,'end','เงินก้อนตอนครบสัญญา')}${iin(p,'sum','ทุนประกัน (คุ้มครองชีวิต)')}</div>`).join('')}</div>
+  <div class="grid2"><label class="f">ฐานภาษีของคุณ (%)<select id="ins-tax" data-ins="tax">${[0,5,10,15,20,25,30,35].map(v=>`<option value="${v}" ${num(C('ins').tax??0)===v?'selected':''}>${v===0?'ไม่เสียภาษี / ไม่ใช้สิทธิ':v+'%'}</option>`).join('')}</select></label>
+  <label class="f">ดอกเบี้ยเงินฝากที่ใช้เทียบ (%/ปี)<input type="number" inputmode="decimal" id="ins-bank" data-ins="bank" value="${esc(C('ins').bank??1.5)}"></label></div>
+  <div id="insOut"></div>
+  <div class="hint">ผลตอบแทนเฉลี่ยคิดแบบ IRR โดยสมมติว่าจ่ายเบี้ยต้นปี รับเงินคืนปลายปี และถือจนครบสัญญา</div></section>
+<section class="card stack"><h2>🧸 อ่านผลยังไง</h2>
+  <div>🐣 <b>ผลตอบแทนเฉลี่ย</b> คือดอกเบี้ยต่อปีที่เทียบเท่า ยิ่งสูงยิ่งดี ใช้เทียบข้ามแบบที่จ่ายไม่เท่ากันได้</div>
+  <div>⏳ <b>เงินจมนาน</b> ยิ่งหลายปี ยิ่งต้องมั่นใจว่าส่งไหวตลอด</div>
+  <div>💔 <b>ยกเลิกกลางทาง</b> จะได้คืนแค่มูลค่าเวนคืน ซึ่งช่วงปีแรกๆ มักน้อยกว่าเบี้ยที่จ่ายไปมาก</div>
+  <div>🛡️ <b>ความคุ้มครองชีวิต</b> คือสิ่งที่เงินฝากไม่มี ถ้าต้องการคุ้มครองสูงด้วยเบี้ยต่ำ ให้ดูประกันชั่วระยะเวลาด้วย</div>
+  <div>💸 <b>เบี้ยไม่ควรเกิน</b> ราว 10–15% ของรายได้ต่อปี และควรปิดหนี้ดอกแพงก่อน</div>
+  <div class="row"><a class="btn sm" href="#debt">ดูแผนปลดหนี้</a><a class="btn sm" href="#savings">ตารางออมเงิน</a></div></section>
+<section class="card stack"><h2>📚 ประกันชีวิตมีกี่แบบ</h2>
+  ${[['🐷','สะสมทรัพย์','เน้นออม มีเงินคืนแน่นอนเมื่อครบสัญญา ความคุ้มครองไม่สูง ผลตอบแทนใกล้เคียงเงินฝากประจำระยะยาว'],['🕰️','ชั่วระยะเวลา','เบี้ยถูกที่สุด คุ้มครองสูง แต่ไม่มีเงินคืนถ้าอยู่ครบสัญญา เหมาะกับคนที่มีภาระหนี้หรือลูกยังเล็ก'],['🌳','ตลอดชีพ','คุ้มครองยาวถึงอายุ 90–99 ปี เป็นมรดกให้ครอบครัว'],['👵','บำนาญ','จ่ายเบี้ยตอนทำงาน รับเงินรายปีหลังเกษียณ'],['📈','ควบการลงทุน (ยูนิตลิงก์)','เบี้ยส่วนหนึ่งไปลงทุนในกองทุน ผลตอบแทนไม่แน่นอนและมีค่าธรรมเนียมหลายชั้น ต้องเข้าใจก่อนซื้อ']].map(([i,n,d])=>`<details class="rec"><summary><span class="ic">${i}</span><span class="t"><b>${n}</b></span></summary><div style="margin-top:6px">${d}</div></details>`).join('')}</section>
+<section class="card stack"><h2>🧾 สิทธิลดหย่อนภาษี (เกณฑ์ปี 2569)</h2>
+  <div>• เบี้ยประกันชีวิตทั่วไป ลดหย่อนได้ตามที่จ่ายจริง สูงสุด 100,000 บาทต่อปี</div>
+  <div>• กรมธรรม์ต้องคุ้มครอง 10 ปีขึ้นไป</div>
+  <div>• ถ้ามีเงินคืนระหว่างทาง ต้องไม่เกิน 20% ของเบี้ยสะสมในแต่ละช่วง</div>
+  <div>• เบี้ยประกันสุขภาพของตัวเองลดหย่อนได้สูงสุด 25,000 บาท และรวมกับประกันชีวิตแล้วไม่เกิน 100,000 บาท</div>
+  <div class="hint">เกณฑ์ภาษีเปลี่ยนได้ทุกปี ตรวจกับกรมสรรพากรหรือตัวแทนอีกครั้งก่อนซื้อ · หน้านี้เป็นเครื่องมือช่วยเทียบตัวเลข ไม่ใช่คำแนะนำให้ซื้อประกันแบบใด</div></section>`;
+AFTER.insure=()=>insOut();
+document.addEventListener('input',e=>{const d=e.target&&e.target.dataset;if(d&&d.ins){C('ins')[d.ins]=e.target.value;insOut()}});
+document.addEventListener('change',e=>{const d=e.target&&e.target.dataset;if(d&&d.ins){C('ins')[d.ins]=e.target.value;save('calc');insOut()}});
+
+/* ======================= 🧪 พอร์ตหุ้นทดลอง ======================= */
+const P=()=>D('paper');
+const pval=()=>P().pos.reduce((s,x)=>s+num(x.qty)*num(x.price),0);
+function ppSummary(){const p=P(),v=pval(),tot=num(p.cash)+v,g=tot-num(p.start);
+  return `<div class="grid3"><div class="stat"><span>💵 เงินสดสมมติ</span><b>${fmt(p.cash,0)}</b></div><div class="stat"><span>📦 มูลค่าหุ้น</span><b>${fmt(v,0)}</b></div><div class="stat"><span>${g>=0?'🌱 กำไร':'🥀 ขาดทุน'}</span><b class="${g>=0?'in':'out'}">${g>=0?'+':''}${fmt(g,0)}</b></div></div>
+  <div class="hint">เริ่มต้น ${fmt(p.start,0)} บาท · ตอนนี้รวม ${fmt(tot,0)} บาท (${g>=0?'+':''}${fmt(p.start?g/p.start*100:0)}%)</div>`}
+VIEWS.stocklab=()=>{const p=P();
+  return `<section class="card stack"><div class="gstage"><span class="gem">🧪</span><div class="gbub">ที่นี่ใช้เงินสมมติทั้งหมด ลองผิดลองถูกได้เต็มที่ ไม่เสียเงินจริงสักบาท</div></div>
+    <div id="ppSum">${ppSummary()}</div></section>
+  <section class="card stack"><h2>🛒 ลองซื้อหุ้น</h2>
+    <div class="grid2"><label class="f">ชื่อย่อหุ้น<input type="text" id="ppSym" placeholder="เช่น PTT" autocapitalize="characters" autocomplete="off"></label><label class="f">ราคาต่อหุ้น (บาท)<input type="number" inputmode="decimal" id="ppPrice" placeholder="ดูจาก Settrade"></label>
+    <label class="f">จำนวนหุ้น<input type="number" inputmode="numeric" id="ppQty" value="100"></label><label class="f">เหตุผลที่ซื้อ<input type="text" id="ppWhy" placeholder="เช่น ปันผลสม่ำเสมอ"></label></div>
+    <div class="row"><button class="btn pri" data-act="ppBuy">ซื้อ (สมมติ)</button>${ext('https://www.settrade.com','🔎 ดูราคาจริงที่ Settrade','ghost')}</div>
+    <div class="hint">ในตลาดจริง หุ้นซื้อขายทีละ 100 หุ้น และมีค่าธรรมเนียมซื้อขายกับภาษีมูลค่าเพิ่มเล็กน้อย ที่นี่ยังไม่ได้คิดให้</div></section>
+  <section class="card stack"><h2>📦 หุ้นที่ถืออยู่</h2>
+    ${p.pos.length?p.pos.map(x=>{const g=(num(x.price)-num(x.cost))*num(x.qty);return `<div class="pos"><div class="between"><b>${esc(x.sym)}</b><span class="pill ${g>=0?'good':'bad'}" id="ppg-${x.id}">${g>=0?'+':''}${fmt(g,0)} บาท</span></div>
+      <div class="hint">${fmt(x.qty,0)} หุ้น · ทุนเฉลี่ย ${fmt(x.cost)} บาท${x.why?' · '+esc(x.why):''}</div>
+      <div class="row"><label class="hint" for="ppp-${x.id}">ราคาวันนี้</label><input type="number" inputmode="decimal" id="ppp-${x.id}" data-pp="${x.id}" value="${esc(x.price)}"><button class="btn sm" data-act="ppSellOpen" data-id="${x.id}">ขาย</button></div></div>`}).join('')
+      :`<div class="empty"><i>🐣</i>ยังไม่มีหุ้นในพอร์ต ลองซื้อตัวแรกดูนะคะ</div>`}
+    ${p.pos.length?'<div class="hint">แก้ “ราคาวันนี้” ตามราคาจริง แล้วดูว่ากำไรหรือขาดทุนเปลี่ยนไปเท่าไหร่</div>':''}</section>
+  ${p.log.length?`<section class="card stack"><h2>📓 บันทึกการซื้อขาย</h2><div>${p.log.slice(0,12).map(l=>`<div class="entry"><span class="ic">${l.k==='buy'?'🛒':'💰'}</span><span class="t"><b>${l.k==='buy'?'ซื้อ':'ขาย'} ${esc(l.sym)} ${fmt(l.qty,0)} หุ้น @ ${fmt(l.price)}</b><br><small class="hint">${dTH(l.date)}${l.why?' · '+esc(l.why):''}${l.k==='sell'?` · ${l.gain>=0?'กำไร':'ขาดทุน'} ${fmt(Math.abs(l.gain),0)} บาท`:''}</small></span></div>`).join('')}</div></section>`:''}
+  <section class="card stack"><h2>🧠 ฝึกแบบได้ผล</h2><div>🌱 เขียนเหตุผลทุกครั้งที่ซื้อ แล้วกลับมาอ่านตอนขาย</div><div>📅 อัปเดตราคาสัปดาห์ละครั้งก็พอ ไม่ต้องดูทุกวัน</div><div>🧺 ลองถือหลายตัวต่างธุรกิจกัน แล้วดูว่าพอร์ตแกว่งน้อยลงไหม</div><div>🚦 ฝึกอย่างน้อย 3 เดือน ก่อนคิดเรื่องใช้เงินจริง</div>
+    <div class="row"><a class="btn sm" href="#stock">📖 ความรู้หุ้นมือใหม่</a><button class="btn sm danger" data-act="ppResetAsk">เริ่มพอร์ตใหม่</button></div></section>`};
+document.addEventListener('input',e=>{const d=e.target&&e.target.dataset;if(!(d&&d.pp))return;const x=P().pos.find(y=>y.id===d.pp);if(!x)return;x.price=e.target.value;
+  const g=(num(x.price)-num(x.cost))*num(x.qty),el=$('#ppg-'+x.id);if(el){el.textContent=`${g>=0?'+':''}${fmt(g,0)} บาท`;el.className='pill '+(g>=0?'good':'bad')}const s=$('#ppSum');if(s)s.innerHTML=ppSummary()});
+document.addEventListener('change',e=>{const d=e.target&&e.target.dataset;if(d&&d.pp)save('paper')});
+Object.assign(ACT,{
+  ppBuy:()=>{const sym=($('#ppSym').value||'').trim().toUpperCase(),price=num($('#ppPrice').value),qty=Math.round(num($('#ppQty').value)),why=($('#ppWhy').value||'').trim();
+    if(!sym){toast('ใส่ชื่อย่อหุ้นก่อนนะคะ');$('#ppSym').focus();return}if(!(price>0&&qty>0)){toast('ใส่ราคาและจำนวนหุ้นให้ครบ');return}
+    const p=P(),cost=price*qty;if(cost>num(p.cash)){toast(`เงินสดสมมติไม่พอ ขาดอีก ${fmt(cost-p.cash,0)} บาท`);return}
+    p.cash=num(p.cash)-cost;const x=p.pos.find(y=>y.sym===sym);
+    if(x){const q=num(x.qty)+qty;x.cost=(num(x.cost)*num(x.qty)+cost)/q;x.qty=q;x.price=price;if(why)x.why=why}else p.pos.push({id:uid(),sym,qty,cost:price,price,why});
+    p.log.unshift({k:'buy',sym,qty,price,why,date:today()});p.log=p.log.slice(0,60);save('paper');render();toast(`ซื้อ ${sym} แล้ว 🛒`)},
+  ppSellOpen:t=>{const x=P().pos.find(y=>y.id===t.dataset.id);if(!x)return;openSheet(sh(`💰 ขาย ${esc(x.sym)}`,`<div class="hint">ถืออยู่ ${fmt(x.qty,0)} หุ้น · ทุนเฉลี่ย ${fmt(x.cost)} บาท</div>
+    <div class="grid2"><label class="f">จำนวนที่ขาย<input type="number" inputmode="numeric" id="ppsQ" value="${esc(x.qty)}"></label><label class="f">ราคาขายต่อหุ้น<input type="number" inputmode="decimal" id="ppsP" value="${esc(x.price)}"></label></div>
+    <label class="f">ขายเพราะอะไร<input type="text" id="ppsW" placeholder="เช่น ถึงเป้าที่ตั้งไว้"></label>
+    <button class="btn pri full" data-act="ppSell" data-id="${x.id}">ยืนยันขาย (สมมติ)</button>`))},
+  ppSell:t=>{const p=P(),x=p.pos.find(y=>y.id===t.dataset.id);if(!x)return;const q=Math.round(num($('#ppsQ').value)),pr=num($('#ppsP').value);
+    if(!(q>0&&q<=num(x.qty)&&pr>0)){toast('จำนวนต้องไม่เกินที่ถืออยู่ และใส่ราคาขาย');return}
+    const gain=(pr-num(x.cost))*q;p.cash=num(p.cash)+pr*q;x.qty=num(x.qty)-q;x.price=pr;if(x.qty<=0)p.pos=p.pos.filter(y=>y!==x);
+    p.log.unshift({k:'sell',sym:x.sym,qty:q,price:pr,why:($('#ppsW').value||'').trim(),gain,date:today()});p.log=p.log.slice(0,60);save('paper');closeSheet();render();toast(gain>=0?`กำไร ${fmt(gain,0)} บาท 🌱`:`ขาดทุน ${fmt(-gain,0)} บาท ได้บทเรียนแล้ว 📝`)},
+  ppResetAsk:()=>openSheet(sh('เริ่มพอร์ตใหม่',`<div>หุ้นและบันทึกในพอร์ตทดลองจะถูกล้างทั้งหมด</div><label class="f">เงินสมมติเริ่มต้น (บาท)<input type="number" inputmode="decimal" id="ppStart" value="${esc(P().start)}"></label><button class="btn danger full" data-act="ppReset">ล้างและเริ่มใหม่</button>`)),
+  ppReset:()=>{const s=num($('#ppStart').value)||100000;S.docs.paper={start:s,cash:s,pos:[],log:[]};save('paper');closeSheet();render()}
 });
 }
 </script>
