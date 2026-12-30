@@ -1,5 +1,5 @@
 // กระปุกเจี๊ยบ — เก็บไฟล์แอปไว้ในเครื่อง เพื่อเปิดได้แม้ไม่มีเน็ต
-const VERSION = 'kapook-v9';
+const VERSION = 'kapook-v10';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

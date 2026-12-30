@@ -1550,6 +1550,7 @@ VIEWS.tarot=()=>{
   const sp=spread(),filled=TT.slots.some(Boolean);
   return seg()+`<section class="card stack" style="padding:10px"><div id="tTbl" class="ttable"></div></section>
   <section class="card stack">
+    <div class="chips">${[['pc','🔟 10 ใบ'],['p5','🖐️ 5 ใบ แปลรวม'],['p3','3 ใบ'],['p1','1 ใบ']].filter(([id])=>TS.spreads.some(x=>x.id===id)).map(([id,n])=>`<button class="chip ${sp.id===id?'on':''}" data-act="tQuick" data-id="${id}">${n}</button>`).join('')}</div>
     <label class="f">รูปแบบการวาง<select id="tSp">${TS.spreads.map(s=>`<option value="${esc(s.id)}" ${s.id===sp.id?'selected':''}>${esc(s.name)} (${s.pos.length} ใบ)</option>`).join('')}</select></label>
     <div class="grid2"><button class="btn pri" data-act="tPick">👆 ให้ลูกค้าเลือก</button><button class="btn" data-act="tRand">🎲 สุ่มทันที</button><button class="btn" data-act="tReal">🃏 ใส่จากไพ่จริง</button><button class="btn" data-act="tShuffle">🔀 สับไพ่ใหม่</button></div>
     <label class="row hint"><input type="checkbox" id="tRev" ${TS.rev?'checked':''} style="width:22px;height:22px"> มีไพ่กลับหัว</label>
@@ -1624,13 +1625,39 @@ function pickEmo(n){const src=(EMO[TS.emoSet]||EMO.mine).slice();for(let i=src.l
 function rd(){const n=spread().pos.length;if(!TT.read||!Array.isArray(TT.read.texts)||TT.read.texts.length!==n)TT.read={client:'',q:'',texts:new Array(n).fill(''),emo:pickEmo(n)};return TT.read}
 const labOf=i=>{const sp=spread();const l=(TS.labels&&TS.labels[sp.id])||DEFLAB[sp.id]||[];return l[i]||(sp.id==='p12'?`เดือนที่ ${i+1}`:`ตำแหน่งที่ ${i+1}`)};
 const cardTxt=i=>{const s=TT.slots[i];return s?s.c.n+(s.rev?' (กลับหัว)':''):''};
-function readText(){const r=rd(),L=[];L.push(`🔮 คำทำนาย${r.client.trim()?'ของคุณ'+r.client.trim():''}`);if(r.q.trim())L.push(`❓ ${r.q.trim()}`);
-  r.texts.forEach((t,i)=>{if(!t.trim())return;L.push('');const c=TS.readNames!==false&&cardTxt(i)?` — ${cardTxt(i)}`:'';L.push(`${emoOf(i)} ${i+1}. ${labOf(i)}${c}`);L.push(t.trim())});
-  if((TS.sign||'').trim()){L.push('');L.push(TS.sign.trim())}return L.join('\n')}
-const readCount=()=>rd().texts.filter(t=>t.trim()).length;
-function readHTML(){const r=rd(),sp=spread();
+const DEF_END='🪷✨ จบคำทำนายค่ะ ✨🪷';
+const signOf=()=>TS.sign==null?DEF_END:TS.sign;
+const isComb=()=>{const sp=spread();const m=TS.readMode&&TS.readMode[sp.id];return m?m==='all':sp.id==='p5'};
+function readText(){const r=rd(),L=[];L.push(`🔮 คำทำนาย${r.client.trim()?'ของคุณ'+r.client.trim():''}`);
+  if(isComb()){
+    if(r.q.trim()){L.push('');L.push('❓ คำถาม');L.push(r.q.trim())}
+    const names=TT.slots.map((x,i)=>cardTxt(i)).filter(Boolean);
+    if(TS.readNames!==false&&names.length){L.push('');L.push(`🃏 ไพ่ ${names.length} ใบ: ${names.join(' · ')}`)}
+    if((r.all||'').trim()){L.push('');L.push('🌟 คำทำนาย');L.push(r.all.trim())}
+  }else{
+    if(r.q.trim())L.push(`❓ ${r.q.trim()}`);
+    r.texts.forEach((t,i)=>{if(!t.trim())return;L.push('');const c=TS.readNames!==false&&cardTxt(i)?` — ${cardTxt(i)}`:'';L.push(`${emoOf(i)} ${i+1}. ${labOf(i)}${c}`);L.push(t.trim())});
+  }
+  if(signOf().trim()){L.push('');L.push(signOf().trim())}return L.join('\n')}
+const readCount=()=>isComb()?((rd().all||'').trim()?1:0):rd().texts.filter(t=>t.trim()).length;
+function readHTML(){const r=rd(),sp=spread(),comb=isComb();
   if(!TT.slots.some(Boolean))return `<section class="card empty"><i>🔮</i>ยังไม่มีไพ่บนโต๊ะ<br>วางไพ่ที่แท็บ “โต๊ะไพ่” ก่อน แล้วกลับมาเขียนคำทำนายนะคะ</section>`;
-  return `<section class="card stack"><h2>📝 คำทำนายตามตำแหน่ง</h2>
+  const modeSeg=`<div class="seg"><button class="${comb?'on':''}" data-act="tRMode" data-m="all">🌟 แปลรวมทั้งหมด</button><button class="${comb?'':'on'}" data-act="tRMode" data-m="pos">🔢 แยกตามตำแหน่ง</button></div>`;
+  const send=`<section class="card stack"><h2>📤 ส่งให้ลูกค้า</h2>
+    <label class="f">ข้อความลงท้าย (จำไว้ใช้ครั้งต่อไป)<input type="text" id="tRs" value="${esc(signOf())}" placeholder="${esc(DEF_END)}"></label>
+    <label class="row hint"><input type="checkbox" id="tRn" ${TS.readNames!==false?'checked':''} style="width:22px;height:22px"> ใส่ชื่อไพ่ในข้อความด้วย</label>
+    <pre class="msg" id="tRprev">${esc(readText())}</pre>
+    <div class="grid2"><button class="btn pri" data-act="tRCopy">📋 คัดลอกคำทำนาย</button><button class="btn" data-act="tSave">🖼️ ส่ง/บันทึกรูปไพ่</button></div>
+    <div class="hint">ส่งรูปไพ่ก่อน แล้ววางข้อความนี้ต่อในแชตลูกค้าได้เลย</div>
+    <button class="btn ghost" data-act="tRClear">ล้างคำทำนายทั้งหมด</button></section>`;
+  if(comb)return `<section class="card stack"><h2>📝 คำทำนาย ${esc(sp.name)}</h2>${modeSeg}
+    <div class="hint">🃏 ${TT.slots.map((x,i)=>cardTxt(i)).filter(Boolean).map(esc).join(' · ')||'ยังไม่ได้วางไพ่'}</div>
+    <label class="f">ชื่อลูกค้า (เว้นว่างได้)<input type="text" id="tRc" value="${esc(r.client)}" placeholder="เช่น น้องฝน"></label>
+    <label class="f">❓ คำถามของลูกค้า<textarea id="tRq" rows="3" placeholder="คัดลอกคำถามจากแชตลูกค้ามาวางตรงนี้">${esc(r.q)}</textarea></label>
+    <button class="btn sm" data-act="tRPaste">📥 วางคำถามที่คัดลอกมา</button>
+    <label class="f">🌟 คำทำนายของฉัน (แปลรวมทุกใบ)<textarea id="tRall" rows="8" placeholder="พิมพ์คำทำนายรวมของไพ่ทั้งหมด">${esc(r.all||'')}</textarea></label>
+  </section>${send}`;
+  return `<section class="card stack"><h2>📝 คำทำนายตามตำแหน่ง</h2>${modeSeg}
     <div class="hint">${esc(sp.name)} · ${sp.pos.length} ตำแหน่ง · เขียนเฉพาะตำแหน่งที่ต้องการก็ได้ ตำแหน่งที่เว้นว่างจะไม่ถูกคัดลอกไป</div>
     <div class="grid2"><label class="f">ชื่อลูกค้า (เว้นว่างได้)<input type="text" id="tRc" value="${esc(r.client)}" placeholder="เช่น น้องฝน"></label><label class="f">คำถาม (เว้นว่างได้)<input type="text" id="tRq" value="${esc(r.q)}" placeholder="เช่น เรื่องงานปีหน้า"></label></div>
     <div class="note">แตะอิโมจิหน้าหัวข้อแต่ละตำแหน่งเพื่อเลือกเอง เลือกครั้งเดียวแอปจะจำไว้ใช้กับรูปแบบนี้ทุกครั้ง · ตำแหน่งที่ยังไม่ได้เลือกจะสุ่มให้</div>
@@ -1639,13 +1666,7 @@ function readHTML(){const r=rd(),sp=spread();
   ${sp.pos.map((p,i)=>`<section class="card stack"><div class="row" style="flex-wrap:nowrap"><button class="chip ${emoFix()[i]?'on':''}" data-act="tREmoPick" data-i="${i}" aria-label="เลือกอิโมจิของตำแหน่งที่ ${i+1}" style="font-size:22px;padding:4px 12px;flex:none">${emoOf(i)}</button><b style="min-width:0">${i+1}. ${cardTxt(i)?esc(cardTxt(i)):'<span class="hint">ยังไม่ได้วางไพ่</span>'}</b></div>
     <label class="f">ความหมายของตำแหน่ง<input type="text" data-rl="${i}" id="tRl-${i}" value="${esc(labOf(i))}"></label>
     <label class="f">คำทำนาย<textarea data-rt="${i}" id="tRt-${i}" rows="3" placeholder="พิมพ์คำทำนายของตำแหน่งนี้">${esc(r.texts[i])}</textarea></label></section>`).join('')}
-  <section class="card stack"><h2>📤 ส่งให้ลูกค้า</h2>
-    <label class="f">ข้อความปิดท้าย (จำไว้ใช้ครั้งต่อไป)<input type="text" id="tRs" value="${esc(TS.sign||'')}" placeholder="เช่น ขอให้โชคดีนะคะ 🙏 พี่คิม ดูดวง"></label>
-    <label class="row hint"><input type="checkbox" id="tRn" ${TS.readNames!==false?'checked':''} style="width:22px;height:22px"> ใส่ชื่อไพ่ในข้อความด้วย</label>
-    <pre class="msg" id="tRprev">${esc(readText())}</pre>
-    <div class="grid2"><button class="btn pri" data-act="tRCopy">📋 คัดลอกคำทำนาย</button><button class="btn" data-act="tSave">🖼️ ส่ง/บันทึกรูปไพ่</button></div>
-    <div class="hint">ส่งรูปไพ่ก่อน แล้ววางข้อความนี้ต่อในแชตลูกค้าได้เลย</div>
-    <button class="btn ghost" data-act="tRClear">ล้างคำทำนายทั้งหมด</button></section>`}
+  ${send}`}
 let tpT=null;
 function tPersist(){clearTimeout(tpT);tpT=setTimeout(()=>{try{localStorage.setItem('kj-tarot-deal',JSON.stringify({sp:TS.sp,slots:TT.slots.map(s=>s&&{id:s.c.id,rev:s.rev,open:s.open}),read:TT.read}))}catch(e){}},300)}
 function tRestore(){const d=lsG('kj-tarot-deal',null);if(!d||d.sp!==TS.sp||!Array.isArray(d.slots)||d.slots.length!==spread().pos.length)return;
@@ -1656,7 +1677,7 @@ const rPrev=()=>{const el=$('#tRprev');if(el)el.textContent=readText()};
 document.addEventListener('input',e=>{const el=e.target,d=el&&el.dataset;if(!d)return;
   if(d.rt!=null){rd().texts[+d.rt]=el.value;rPrev();tPersist()}
   else if(d.rl!=null){const sp=spread();TS.labels=TS.labels||{};const base=(TS.labels[sp.id]||DEFLAB[sp.id]||[]).slice();while(base.length<sp.pos.length)base.push('');base[+d.rl]=el.value.trim();TS.labels[sp.id]=base;tsave();rPrev()}
-  else if(el.id==='tRc'){rd().client=el.value;rPrev();tPersist()}else if(el.id==='tRq'){rd().q=el.value;rPrev();tPersist()}
+  else if(el.id==='tRall'){rd().all=el.value;rPrev();tPersist()}else if(el.id==='tRc'){rd().client=el.value;rPrev();tPersist()}else if(el.id==='tRq'){rd().q=el.value;rPrev();tPersist()}
   else if(el.id==='tRs'){TS.sign=el.value;tsave();rPrev()}});
 document.addEventListener('change',e=>{if(e.target.id==='tRn'){TS.readNames=e.target.checked;tsave();rPrev()}});
 Object.assign(ACT,{
@@ -1667,8 +1688,12 @@ Object.assign(ACT,{
     ${emoFix()[i]?`<button class="btn ghost full" data-act="tREmoSet" data-i="${i}" data-x="">กลับไปใช้แบบสุ่ม</button>`:''}`))},
   tREmoSet:t=>{const i=+t.dataset.i,sp=spread();const x=t.dataset.own?($('#tREmoOwn').value||'').trim():t.dataset.x;if(t.dataset.own&&!x){toast('พิมพ์อิโมจิก่อนนะคะ');return}
     TS.emoFix=TS.emoFix||{};const a=(TS.emoFix[sp.id]||[]).slice();while(a.length<sp.pos.length)a.push('');a[i]=x;TS.emoFix[sp.id]=a;tsave();dirty=true;closeSheet();toast(x?`บันทึก ${x} ให้ตำแหน่งที่ ${i+1} แล้ว`:'กลับไปใช้แบบสุ่มแล้ว')},
+  tRMode:t=>{TS.readMode=TS.readMode||{};TS.readMode[spread().id]=t.dataset.m;tsave();render()},
+  tRPaste:async()=>{try{const tx=(await navigator.clipboard.readText()||'').trim();if(!tx){toast('ยังไม่มีข้อความที่คัดลอกไว้');return}const r=rd();r.q=r.q.trim()?r.q.trim()+'\n'+tx:tx;tPersist();render();toast('วางคำถามแล้ว')}
+    catch(e){$('#tRq')?.focus();toast('กดค้างในช่องคำถาม แล้วเลือก “วาง”')}},
+  tQuick:t=>{TS.sp=t.dataset.id;tsave();newDeal();render()},
   tRCopy:async()=>{if(!readCount()){toast('ยังไม่ได้พิมพ์คำทำนายเลยค่ะ');return}const tx=readText();
-    try{await navigator.clipboard.writeText(tx);toast(`คัดลอกแล้ว ${readCount()} ตำแหน่ง นำไปวางในแชตได้เลย`)}
+    try{await navigator.clipboard.writeText(tx);toast(isComb()?'คัดลอกคำทำนายแล้ว นำไปวางในแชตได้เลย':`คัดลอกแล้ว ${readCount()} ตำแหน่ง นำไปวางในแชตได้เลย`)}
     catch(e){const el=$('#tRprev');const rg=document.createRange();rg.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(rg);toast('เลือกข้อความไว้แล้ว กดค้างแล้วเลือก “คัดลอก”')}},
   tRClear:()=>openSheet(sh('ล้างคำทำนาย',`<div>ล้างคำทำนายที่พิมพ์ไว้ทั้งหมดใช่ไหม ไพ่บนโต๊ะยังอยู่เหมือนเดิม</div><button class="btn danger full" data-act="tRClearOk">ล้างคำทำนาย</button>`)),
   tRClearOk:()=>{TT.read=null;tPersist();closeSheet();render()}
