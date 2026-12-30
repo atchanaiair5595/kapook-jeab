@@ -1556,7 +1556,7 @@ VIEWS.tarot=()=>{
     <label class="row hint"><input type="checkbox" id="tRev" ${TS.rev?'checked':''} style="width:22px;height:22px"> มีไพ่กลับหัว</label>
     ${TT.mode==='fan'?`<div class="hint">${nextEmpty()<0?'วางครบแล้ว แตะไพ่บนโต๊ะเพื่อเปิด':`แตะไพ่ทีละใบ เหลืออีก ${TT.slots.filter(s=>!s).length} ใบ`}</div><div class="fan">${TT.pool.map((c,k)=>`<button data-act="tFan" data-k="${k}" aria-label="ไพ่คว่ำใบที่ ${k+1}" style="background-image:url('${backU()}')"></button>`).join('')}</div>`:''}
     ${TT.mode==='real'?`<div class="row"><input type="text" id="tQ" placeholder="ค้นชื่อไพ่" style="flex:1"><label class="row hint"><input type="checkbox" id="tRR" style="width:22px;height:22px"> กลับหัว</label></div><div class="cgrid" id="tRealG" style="max-height:340px;overflow:auto"></div>`:''}
-    ${filled?`<div class="grid2"><button class="btn" data-act="tOpenAll">เปิดทุกใบ</button><button class="btn" data-act="tClear">เริ่มใหม่</button><button class="btn pri" data-act="tSave">📤 ส่ง/บันทึกรูป</button><button class="btn" data-act="tShot">📸 โหมดแคปจอ</button></div><button class="btn pri full" data-act="tSub" data-k="read">📝 เขียนคำทำนายตามตำแหน่ง</button>`:''}
+    ${filled?`<div class="grid2"><button class="btn" data-act="tOpenAll">เปิดทุกใบ</button><button class="btn" data-act="tClear">เริ่มใหม่</button><button class="btn pri" data-act="tSave">📤 ส่ง/บันทึกรูป</button><button class="btn" data-act="tShot">📸 โหมดแคปจอ</button></div><button class="btn pri full" data-act="tCopyImg">🖼️ คัดลอกรูปไพ่ไปวางในแชต</button><button class="btn pri full" data-act="tSub" data-k="read">📝 เขียนคำทำนาย</button>`:''}
     <div id="tNames">${namesHTML()}</div>
   </section>`;
 };
@@ -1591,26 +1591,65 @@ Object.assign(ACT,{
 const imgC={};
 function ld(u){if(!imgC[u])imgC[u]=new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});return imgC[u]}
 function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+const DEF_NOTE='แม่หมอตั้งจิตเปิดไพ่และทำนายด้วยตนเองทุกคำ ไม่ได้ใช้ AI ทำนาย\nภาพนี้เป็นโต๊ะไพ่จำลองสำหรับดูดวงทางไกลเท่านั้น';
+const noteOf=()=>TS.note==null?DEF_NOTE:TS.note;
+function wrapTH(x,text,maxW){const out=[];for(const para of String(text).split('\n')){const t=para.trim();if(!t)continue;
+    let parts;try{parts=[...new Intl.Segmenter('th',{granularity:'word'}).segment(t)].map(o=>o.segment)}catch(e){parts=[...t]}
+    let line='';for(const w of parts){if(line&&x.measureText(line+w).width>maxW){out.push(line.trim());line=w.trimStart()}else line+=w}if(line.trim())out.push(line.trim())}
+  return out}
+async function tRender(W){
+  W=W||1440;const sp=spread(),g0=geom(sp.pos,1,99);const H=Math.round(Math.max(W*.75,Math.min(W*1.8,W*g0.bh/g0.bw)));
+  const m=mk(10,10).getContext('2d');const fs=Math.round(W*.0235);m.font=`500 ${fs}px Mali, 'IBM Plex Sans Thai Looped', sans-serif`;
+  const lines=noteOf().trim()?wrapTH(m,noteOf(),W*.84):[];const lh=Math.round(fs*1.55);
+  const top=lines.length?Math.round(W*.055+lines.length*lh+W*.05):Math.round(W*.03);const bot=Math.round(W*(TS.cap.trim()?.075:.03));
+  const TH=top+H+bot,g=geom(sp.pos,W,H),c=mk(W,TH),x=c.getContext('2d');
+  if(bgU()){const im=await ld(bgU());const k=Math.max(W/im.width,TH/im.height);x.drawImage(im,(W-im.width*k)/2,(TH-im.height*k)/2,im.width*k,im.height*k);const v=x.createRadialGradient(W/2,TH/2,Math.min(W,TH)*.3,W/2,TH/2,Math.max(W,TH)*.75);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.5)');x.fillStyle=v;x.fillRect(0,0,W,TH)}
+  else{const v=x.createRadialGradient(W/2,TH*.42,10,W/2,TH*.45,Math.max(W,TH)*.8);v.addColorStop(0,'#4a1d3f');v.addColorStop(.55,'#2a1030');v.addColorStop(1,'#14081a');x.fillStyle=v;x.fillRect(0,0,W,TH);
+    x.fillStyle='rgba(241,215,154,.5)';for(let i=0;i<70;i++){const sx=(Math.sin(i*91.7)*.5+.5)*W,sy=(Math.sin(i*57.3+2)*.5+.5)*TH,r=(i%5?1:2)*W/1440;x.globalAlpha=.25+(i%4)*.15;x.beginPath();x.arc(sx,sy,r*1.6,0,7);x.fill()}x.globalAlpha=1}
+  /* กรอบทองสองชั้น + มุมประดับ */
+  const gold='rgba(241,215,154,.9)',f1=W*.018,f2=W*.028;x.strokeStyle=gold;x.lineWidth=W*.004;rr(x,f1,f1,W-2*f1,TH-2*f1,W*.02);x.stroke();
+  x.strokeStyle='rgba(241,215,154,.45)';x.lineWidth=W*.0015;rr(x,f2,f2,W-2*f2,TH-2*f2,W*.014);x.stroke();
+  x.fillStyle=gold;x.textAlign='center';x.textBaseline='middle';x.font=`${Math.round(W*.022)}px serif`;
+  for(const[cx,cy]of[[f2,f2],[W-f2,f2],[f2,TH-f2],[W-f2,TH-f2]])x.fillText('✦',cx,cy);
+  if(lines.length){
+    x.fillStyle='rgba(20,8,26,.55)';rr(x,W*.06,W*.04,W*.88,lines.length*lh+W*.03,W*.02);x.fill();
+    x.fillStyle='rgba(248,232,196,.95)';x.font=`500 ${fs}px Mali, 'IBM Plex Sans Thai Looped', sans-serif`;
+    lines.forEach((l,i)=>x.fillText(l,W/2,W*.055+lh*(i+.5)));
+    const dy=top-W*.022;x.strokeStyle='rgba(241,215,154,.55)';x.lineWidth=W*.0015;x.beginPath();x.moveTo(W*.3,dy);x.lineTo(W*.46,dy);x.moveTo(W*.54,dy);x.lineTo(W*.7,dy);x.stroke();
+    x.fillStyle=gold;x.font=`${Math.round(W*.02)}px serif`;x.fillText('✦ ☾ ✦',W/2,dy)}
+  const oy=top+(H-g.H)/2+g.oy,cw=g.s,ch=g.s*RATIO;
+  const order=sp.pos.map((p,i)=>i).sort((a,b)=>(sp.pos[a].r?1:0)-(sp.pos[b].r?1:0));
+  for(const i of order){const p=sp.pos[i],st=TT.slots[i];if(!st)continue;const im=await ld(st.open&&st.c.u?st.c.u:backU());
+    x.save();x.translate(g.ox+p.x*g.s,oy+p.y*g.s);x.rotate((p.r+(st.rev?180:0))*Math.PI/180);
+    x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=cw*.12;x.shadowOffsetY=cw*.05;rr(x,-cw/2,-ch/2,cw,ch,cw*.07);x.fillStyle='#000';x.fill();x.shadowColor='transparent';x.clip();
+    const k=Math.max(cw/im.width,ch/im.height);x.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);x.restore()}
+  /* เลขตำแหน่ง เมื่อทำนายแยกตามตำแหน่ง */
+  if(sp.pos.length>1&&!isComb()){const br=cw*.15;x.textAlign='center';x.textBaseline='middle';
+    sp.pos.forEach((p,i)=>{if(!TT.slots[i])return;const hw=p.r%180?ch/2:cw/2,hh=p.r%180?cw/2:ch/2;const bx=g.ox+p.x*g.s-hw+br*.5,by=oy+p.y*g.s-hh+br*.5;
+      x.beginPath();x.arc(bx,by,br,0,7);x.fillStyle='rgba(20,8,26,.9)';x.fill();x.strokeStyle=gold;x.lineWidth=br*.14;x.stroke();
+      x.fillStyle='#f8e8c4';x.font=`700 ${Math.round(br*1.15)}px Mali, sans-serif`;x.fillText(String(i+1),bx,by+br*.06)})}
+  if(TS.cap.trim()){x.textBaseline='alphabetic';x.font=`600 ${Math.round(W*.03)}px Mali, serif`;x.fillStyle='rgba(241,215,154,.9)';x.textAlign='center';x.fillText('✦ '+TS.cap.trim()+' ✦',W/2,TH-W*.05)}
+  return c;
+}
 async function tExport(){
   if(!TT.slots.some(Boolean)){toast('ยังไม่มีไพ่บนโต๊ะ');return}
   toast('กำลังสร้างรูป…');
-  try{const sp=spread(),W=1440,g0=geom(sp.pos,1,99);const H=Math.round(Math.max(1080,Math.min(2600,W*g0.bh/g0.bw)));
-    const g=geom(sp.pos,W,H),c=mk(W,H),x=c.getContext('2d');
-    if(bgU()){const im=await ld(bgU());const k=Math.max(W/im.width,H/im.height);x.drawImage(im,(W-im.width*k)/2,(H-im.height*k)/2,im.width*k,im.height*k);const v=x.createRadialGradient(W/2,H/2,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.75);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.45)');x.fillStyle=v;x.fillRect(0,0,W,H)}
-    else{const v=x.createRadialGradient(W/2,H*.4,10,W/2,H*.45,Math.max(W,H)*.8);v.addColorStop(0,'#4a1d3f');v.addColorStop(.55,'#2a1030');v.addColorStop(1,'#14081a');x.fillStyle=v;x.fillRect(0,0,W,H)}
-    const oy=(H-g.H)/2+g.oy,cw=g.s,ch=g.s*RATIO;
-    const order=sp.pos.map((p,i)=>i).sort((a,b)=>(sp.pos[a].r?1:0)-(sp.pos[b].r?1:0));
-    for(const i of order){const p=sp.pos[i],st=TT.slots[i];if(!st)continue;const im=await ld(st.open&&st.c.u?st.c.u:backU());
-      x.save();x.translate(g.ox+p.x*g.s,oy+p.y*g.s);x.rotate((p.r+(st.rev?180:0))*Math.PI/180);
-      x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=cw*.12;x.shadowOffsetY=cw*.05;rr(x,-cw/2,-ch/2,cw,ch,cw*.07);x.fillStyle='#000';x.fill();x.shadowColor='transparent';x.clip();
-      const k=Math.max(cw/im.width,ch/im.height);x.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);x.restore()}
-    if(TS.cap.trim()){x.font=`600 ${Math.round(W*.03)}px Mali, serif`;x.fillStyle='rgba(241,215,154,.85)';x.textAlign='right';x.fillText(TS.cap.trim(),W-W*.03,H-W*.03)}
+  try{const c=await tRender(1440);
     const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92));const d=new Date();const name=`ไพ่-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.jpg`;
     const f=new File([b],name,{type:'image/jpeg'});
     if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e&&e.name==='AbortError')return}}
     saveFile(name,b,'image/jpeg');
   }catch(e){toast('สร้างรูปไม่สำเร็จ ลองใช้โหมดแคปจอแทน')}
 }
+async function tCopyImg(){
+  if(!TT.slots.some(Boolean)){toast('ยังไม่มีไพ่บนโต๊ะ');return}
+  if(!(navigator.clipboard&&navigator.clipboard.write&&window.ClipboardItem)){toast('เครื่องนี้คัดลอกรูปไม่ได้ เปิดหน้าส่งรูปให้แทน');return tExport()}
+  toast('กำลังคัดลอกรูป…');
+  try{const blob=tRender(1080).then(c=>new Promise(ok=>c.toBlob(ok,'image/png')));
+    await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);toast('คัดลอกรูปไพ่แล้ว ไปกดวางในแชตได้เลย')}
+  catch(e){toast('คัดลอกรูปไม่ได้ ใช้ปุ่ม “ส่ง/บันทึกรูป” แทนนะคะ')}
+}
+ACT.tCopyImg=()=>tCopyImg();
 /* ---- คำทำนายตามตำแหน่ง ---- */
 const EMO={food:['🍓','🍰','🧁','🍩','🍪','🍡','🍙','🍜','🍣','🍤','🥟','🍱','🥭','🍍','🍉','🍇','🍒','🍑','🥥','🍯','🧋','🍵','🍮','🥞','🧇','🥐','🍿','🍦'],
   fest:['🎉','🎊','🎈','🎁','🎀','🏮','🎆','🎇','🧨','🎐','🎏','🎎','🪔','🎄','🎃','🪅','🥮','🧧'],
@@ -1647,8 +1686,9 @@ function readHTML(){const r=rd(),sp=spread(),comb=isComb();
     <label class="f">ข้อความลงท้าย (จำไว้ใช้ครั้งต่อไป)<input type="text" id="tRs" value="${esc(signOf())}" placeholder="${esc(DEF_END)}"></label>
     <label class="row hint"><input type="checkbox" id="tRn" ${TS.readNames!==false?'checked':''} style="width:22px;height:22px"> ใส่ชื่อไพ่ในข้อความด้วย</label>
     <pre class="msg" id="tRprev">${esc(readText())}</pre>
-    <div class="grid2"><button class="btn pri" data-act="tRCopy">📋 คัดลอกคำทำนาย</button><button class="btn" data-act="tSave">🖼️ ส่ง/บันทึกรูปไพ่</button></div>
-    <div class="hint">ส่งรูปไพ่ก่อน แล้ววางข้อความนี้ต่อในแชตลูกค้าได้เลย</div>
+    <div class="grid2"><button class="btn pri" data-act="tCopyImg">🖼️ 1. คัดลอกรูปไพ่</button><button class="btn pri" data-act="tRCopy">📋 2. คัดลอกคำทำนาย</button></div>
+    <button class="btn" data-act="tSave">📤 ส่งรูปไพ่ผ่านแอปอื่น / บันทึกรูป</button>
+    <div class="hint">คัดลอกรูปแล้วไปวางในแชตลูกค้าก่อน จากนั้นกลับมาคัดลอกคำทำนายแล้ววางต่อ · ถ้าแอปแชตวางรูปไม่ได้ ใช้ปุ่มส่งรูปผ่านแอปอื่นแทน</div>
     <button class="btn ghost" data-act="tRClear">ล้างคำทำนายทั้งหมด</button></section>`;
   if(comb)return `<section class="card stack"><h2>📝 คำทำนาย ${esc(sp.name)}</h2>${modeSeg}
     <div class="hint">🃏 ${TT.slots.map((x,i)=>cardTxt(i)).filter(Boolean).map(esc).join(' · ')||'ยังไม่ได้วางไพ่'}</div>
@@ -1729,6 +1769,8 @@ function deckHTML(){return `<section class="card stack">
   <div class="hint">รูปเก็บในมือถือเครื่องนี้เท่านั้น ชื่อไพ่เห็นแค่คุณ ไม่ติดไปในรูปที่ส่งลูกค้า</div>
   <div class="grid2"><label class="btn pri upbtn">อัปโหลดหน้าไพ่<input type="file" id="tFaces" accept="image/*" multiple></label><label class="btn upbtn">รูปหลังไพ่<input type="file" id="tBack" accept="image/*"></label><label class="btn upbtn">รูปผ้าปูโต๊ะ<input type="file" id="tBg" accept="image/*"></label><button class="btn" data-act="tBgReset">ผ้าปูเริ่มต้น</button></div>
   <label class="f">ข้อความเล็กมุมล่างรูป (เว้นว่างได้)<input type="text" id="tCap" value="${esc(TS.cap)}" placeholder="เช่น พี่คิม ดูดวง"></label>
+  <label class="f">คำชี้แจงตัวเล็กด้านบนรูป (เว้นว่างได้)<textarea id="tNote" rows="3">${esc(noteOf())}</textarea></label>
+  <div class="hint">ข้อความนี้จะอยู่บนรูปไพ่ทุกรูปที่คัดลอกหรือส่งให้ลูกค้า</div>
   <div class="hint" id="tDeckMsg">${TS.cards.length?`มีไพ่ ${TS.cards.length} ใบ`:'ตอนนี้เป็นไพ่ตัวอย่าง 22 ใบ อัปโหลดของคุณแล้วไพ่ตัวอย่างจะหายไป'}</div>
   <div class="cgrid">${deck().map((c,i)=>`<figure style="margin:0">${c.u?`<img src="${c.u}" alt="" loading="lazy">`:'<div class="ph"></div>'}${TS.cards.length?`<input type="text" data-tn="${i}" value="${esc(c.n)}" aria-label="ชื่อไพ่"><button class="btn sm ghost full" data-act="tDelCard" data-i="${i}" style="margin-top:4px">ลบ</button>`:`<small class="hint">${esc(c.n)}</small>`}</figure>`).join('')}</div>
   ${TS.cards.length?`<button class="btn danger" data-act="tDelAll">ลบสำรับทั้งหมด</button>`:''}</section>`}
@@ -1737,6 +1779,7 @@ const nameOf=f=>f.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim();
 document.addEventListener('change',async e=>{const el=e.target;
   if(el.dataset.tn!=null){const c=TS.cards[+el.dataset.tn];if(c){c.n=el.value.trim()||'ไม่มีชื่อ';tsave();newDeal()}return}
   if(el.id==='tCap'){TS.cap=el.value;tsave();return}
+  if(el.id==='tNote'){TS.note=el.value;tsave();return}
   if(!TDB.db&&/^t(Faces|Back|Bg)$/.test(el.id)){toast('เบราว์เซอร์นี้เก็บรูปไม่ได้');return}
   if(el.id==='tFaces'&&el.files.length){const fs=[...el.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let k=0;
     for(const f of fs){const m=$('#tDeckMsg');if(m)m.textContent=`กำลังเพิ่มไพ่ ${++k}/${fs.length}…`;try{const b=await shrink(f,700,1155);const id=uid();await TDB.put('c-'+id,b);TT.urls[id]=URL.createObjectURL(b);TS.cards.push({id,n:nameOf(f)})}catch(err){}}
