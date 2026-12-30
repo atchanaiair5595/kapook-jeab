@@ -595,6 +595,7 @@ VIEWS.savings=()=>{
       <div class="bar"><span style="width:${clamp(pct,0,100)}%"></span></div>
       ${pct<100?`<div class="hint">🗓️ เหลือ ${left} ช่อง ฝากวันละช่องจะครบประมาณ ${dTH(dPlus(left))}${saved>0?`<br>🐾 ตอนนี้ฝากเฉลี่ยวันละ ${fmt(pace,0)} บาท ถ้าฝากแบบนี้ต่อไป จะถึงเป้าในอีก ${durTH(eta)}`:''}</div>
       <button class="btn sm" data-act="goalPick" data-id="${g.id}">🎲 วันนี้ฝากช่องไหนดี</button>`:''}
+      ${g.ledger?`<div class="hint">📒 ประทับแล้วลงบัญชีให้ด้วย · หักจาก ${esc(wName(g.wallet||settings().main))}${g.acct?' → '+esc(g.acct):''}</div>`:''}
       <div class="slots" id="slots-${g.id}">${a.map((v,i)=>`<button class="slot ${stamp?'em':''} ${marks.includes(i)?'on':''}" ${stamp?`data-s="${stamp}"`:''} data-act="slot" data-id="${g.id}" data-i="${i}" aria-pressed="${marks.includes(i)}" aria-label="${fmt(v,0)} บาท">${fmt(v,0)}</button>`).join('')}</div>
     </section>`}).join(''):`<section class="card empty"><i>🐣</i>ยังไม่มีตารางออม<br>ลองสร้างตารางแรก เช่น ฝากวันละ 100–500 บาท จนครบ 30,000 บาท</section>`}`;
 };
@@ -895,7 +896,7 @@ function txOpen(id){
     <div class="big ${t.type==='in'?'in':t.type==='out'?'out':''}">${t.type==='in'?'+':t.type==='out'?'−':''}${fmt(t.amt)} บาท</div>
     <table class="tbl"><tr><td>วันที่</td><td>${dTH(t.date)} ${t.time||''}</td></tr><tr><td>กระเป๋า</td><td>${esc(wName(t.wallet))}${t.type==='move'?' → '+esc(wName(t.to)):''}</td></tr>${t.note?`<tr><td>โน้ต</td><td>${esc(t.note)}</td></tr>`:''}</table>
     ${t.slip?`<img class="slip" data-slip="${esc(t.slip)}" src="" alt="สลิป">`:''}
-    ${t.ref?`<div class="note">รายการนี้มาจากเมนูจ่ายเงินคน ถ้าจะยกเลิก ให้ยกเลิกจากประวัติการจ่ายของคนนั้น</div>`:`<div class="row"><button class="btn" style="flex:1" data-act="txEdit" data-id="${t.id}">แก้ไข</button><button class="btn danger" style="flex:1" data-act="txDelAsk" data-id="${t.id}">ลบ</button></div><div id="confirmBox"></div>`}`));
+    ${t.ref?`<div class="note">${String(t.ref).startsWith('sv:')?'รายการนี้มาจากตารางออม ถ้าจะยกเลิก ให้แตะช่องนั้นในตารางออมอีกครั้ง':'รายการนี้มาจากเมนูจ่ายเงินคน ถ้าจะยกเลิก ให้ยกเลิกจากประวัติการจ่ายของคนนั้น'}</div>`:`<div class="row"><button class="btn" style="flex:1" data-act="txEdit" data-id="${t.id}">แก้ไข</button><button class="btn danger" style="flex:1" data-act="txDelAsk" data-id="${t.id}">ลบ</button></div><div id="confirmBox"></div>`}`));
 }
 
 /* person */
@@ -957,7 +958,7 @@ function payView(id){
 /* goal */
 let GF=null;
 function goalForm(){
-  GF={name:'',icon:'🐷',mode:'range',slot:'100',count:'50',min:'100',max:'500',target:'30000',stamp:'🐥'};ST.GF=GF;goalRender();
+  GF={name:'',icon:'🐷',mode:'range',slot:'100',count:'50',min:'100',max:'500',target:'30000',stamp:'🐥',ledger:false,wallet:settings().main,acct:''};ST.GF=GF;goalRender();
 }
 function gfInfo(){
   if(GF.mode==='range'){const mn=num(GF.min),mx=num(GF.max),tg=num(GF.target);
@@ -979,11 +980,18 @@ function goalRender(){
     <div class="res" id="gfout">${gfInfo()}</div>
     ${m==='range'?`<div class="hint">แต่ละช่องจะสุ่มยอดให้อยู่ในช่วงที่ตั้งไว้ วันไหนมีมากเลือกช่องใหญ่ วันไหนมีน้อยเลือกช่องเล็ก ฝากช่องไหนก่อนก็ได้</div>`:m==='step'?`<div class="hint">เช่น ช่องแรก 10 บาท: ช่องที่ 2 = 20, ช่องที่ 3 = 30 … ฝากช่องไหนก่อนก็ได้</div>`:''}
     <div><div class="hint" style="margin-bottom:4px">ตราประทับเมื่อฝากแล้ว</div><div class="chips">${STAMPS.map(x=>`<button class="chip ${GF.stamp===x?'on':''}" data-act="gfStamp" data-x="${x}">${x==='❌'?'❌ กากบาท':x}</button>`).join('')}</div></div>
+    <div class="opt"><label class="row" style="gap:8px;flex-wrap:nowrap"><input type="checkbox" id="gfL" data-bind="GF.ledger" ${GF.ledger?'checked':''} style="width:22px;height:22px;accent-color:var(--good);flex:none"> <span>📒 บันทึกลงบัญชีด้วย ทุกครั้งที่ประทับช่อง</span></label>
+      <div class="grid2"><label class="f">หักจากกระเป๋า<select id="gfW" data-bind="GF.wallet">${wallets().map(w=>`<option value="${w.id}" ${(GF.wallet||settings().main)===w.id?'selected':''}>${w.icon} ${esc(w.name)}</option>`).join('')}</select></label><label class="f">ฝากเข้าบัญชีไหน<input type="text" id="gfA" data-bind="GF.acct" value="${esc(GF.acct||'')}" placeholder="เช่น ออมทรัพย์ กสิกร x1234"></label></div>
+      <div class="hint">ไม่ติ๊กก็ได้ ตารางจะนับยอดออมอย่างเดียว ไม่ไปยุ่งกับหน้าบัญชี · ชื่อบัญชีใส่แค่ชื่อธนาคารกับเลขท้าย 4 ตัวก็พอ</div></div>
     <button class="btn pri full" data-act="gfSave">สร้างตาราง</button>`));
 }
+function geRead(g){const n=($('#geN')?.value||'').trim();if(n)g.name=n;const l=$('#geL');if(l){g.ledger=l.checked;g.wallet=$('#geW').value;g.acct=($('#geA').value||'').trim()}}
 function goalMenuOpen(id){const g=D('savings').goals.find(x=>x.id===id);if(!g)return;
   openSheet(sh('⚙️ ตั้งค่าตาราง',`<label class="f">ชื่อเป้าหมาย<input type="text" id="geN" value="${esc(g.name)}"></label>
     <div><div class="hint" style="margin-bottom:4px">ตราประทับเมื่อฝากแล้ว</div><div class="chips">${STAMPS.map(x=>`<button class="chip ${(g.stamp||'❌')===x?'on':''}" data-act="geStamp" data-id="${g.id}" data-x="${x}">${x==='❌'?'❌ กากบาท':x}</button>`).join('')}</div></div>
+    <div class="opt"><label class="row" style="gap:8px;flex-wrap:nowrap"><input type="checkbox" id="geL" ${g.ledger?'checked':''} style="width:22px;height:22px;accent-color:var(--good);flex:none"> <span>📒 บันทึกลงบัญชีด้วย ทุกครั้งที่ประทับช่อง</span></label>
+      <div class="grid2"><label class="f">หักจากกระเป๋า<select id="geW">${wallets().map(w=>`<option value="${w.id}" ${(g.wallet||settings().main)===w.id?'selected':''}>${w.icon} ${esc(w.name)}</option>`).join('')}</select></label><label class="f">ฝากเข้าบัญชีไหน<input type="text" id="geA" value="${esc(g.acct||'')}" placeholder="เช่น ออมทรัพย์ กสิกร x1234"></label></div>
+      <div class="hint">มีผลกับช่องที่ประทับหลังจากนี้ ช่องที่ประทับไปแล้วไม่เปลี่ยน</div></div>
     <button class="btn pri full" data-act="geSave" data-id="${g.id}">บันทึก</button>
     <button class="btn full" data-act="goalReset" data-id="${g.id}">ล้างตราประทับทั้งหมด</button><button class="btn danger full" data-act="goalDelAsk" data-id="${g.id}">ลบตารางนี้</button><div id="confirmBox"></div>`))}
 /* debt */
@@ -1059,17 +1067,22 @@ const ACT={
   },
   vcAdd:()=>{ST.VC.items.push({name:'ตัวเลือกที่ '+(ST.VC.items.length+1),price:'',size:'',qty:'1',unit:ST.VC.items[0].unit});render()},
   vcDel:t=>{ST.VC.items.splice(+t.dataset.i,1);render()},
-  slot:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);const i=+t.dataset.i;g.marks=g.marks||[];const k=g.marks.indexOf(i);
-    if(k>=0)g.marks.splice(k,1);else g.marks.push(i);save('savings');
-    const on=k<0;t.classList.toggle('on',on);t.setAttribute('aria-pressed',on);
-    if(on){const a=goalAmounts(g);toast(`${g.stamp&&g.stamp!=='❌'?g.stamp:'🐥'} ฝากแล้ว ${fmt(a[i],0)} บาท · รวม ${fmt(goalSaved(g),0)} บาท`)}
+  slot:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);const i=+t.dataset.i;g.marks=g.marks||[];const k=g.marks.indexOf(i);const on=k<0;const a=goalAmounts(g);
+    if(on)g.marks.push(i);else g.marks.splice(k,1);
+    g.tx=g.tx||{};
+    if(on&&g.ledger){const tx=addTx({type:'out',cat:'save',amt:a[i],wallet:g.wallet||settings().main,date:today(),time:nowT(),note:`ออม: ${g.name}${g.acct?' → '+g.acct:''}`,ref:'sv:'+g.id});g.tx[i]=tx.id}
+    if(!on&&g.tx[i]){delTx(g.tx[i]);delete g.tx[i]}
+    save('savings');
+    t.classList.toggle('on',on);t.setAttribute('aria-pressed',on);
+    if(on)toast(`${g.stamp&&g.stamp!=='❌'?g.stamp:'🐥'} ฝากแล้ว ${fmt(a[i],0)} บาท · รวม ${fmt(goalSaved(g),0)} บาท${g.ledger?' · ลงบัญชีแล้ว':''}`);
+    else if(g.ledger)toast('ยกเลิกช่องนี้ และลบรายการในบัญชีแล้ว');
     setTimeout(render,250)},
   goalNew:()=>goalForm(),
   gfI:t=>{GF.icon=t.dataset.i;goalRender()},
   gfM:t=>{GF.mode=t.dataset.m;if(GF.mode==='step'&&num(GF.slot)>=100){GF.slot='10'}if(GF.mode==='equal'&&num(GF.slot)<50){GF.slot='100'}goalRender()},
   gfStamp:t=>{GF.stamp=t.dataset.x;goalRender()},
   gfSave:()=>{if(!GF.name.trim()){toast('ตั้งชื่อเป้าหมายก่อนนะคะ');$('#gfN')?.focus();return}
-    const base={id:uid(),name:GF.name.trim(),icon:GF.icon,mode:GF.mode,stamp:GF.stamp||'❌',marks:[],created:today()};
+    const base={id:uid(),name:GF.name.trim(),icon:GF.icon,mode:GF.mode,stamp:GF.stamp||'❌',marks:[],created:today(),ledger:!!GF.ledger,wallet:GF.wallet||settings().main,acct:(GF.acct||'').trim(),tx:{}};
     if(GF.mode==='range'){const mn=num(GF.min),mx=num(GF.max),tg=num(GF.target);
       if(!(mn>0&&mx>=mn&&tg>0)){toast('ใส่ยอดต่ำสุด สูงสุด และเป้าหมายให้ครบ');return}
       const amts=genRange(mn,mx,tg);if(!amts){toast('เป้าหมายนี้ต้องใช้เกิน 800 ช่อง ลองลดเป้าหรือเพิ่มยอดต่อวัน');return}
@@ -1078,13 +1091,13 @@ const ACT={
       Object.assign(base,{slot:num(GF.slot),count:n})}
     D('savings').goals.unshift(base);save('savings');closeSheet();render()},
   goalMenu:t=>goalMenuOpen(t.dataset.id),
-  geStamp:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);if(!g)return;const n=$('#geN')?.value;if(n&&n.trim())g.name=n.trim();g.stamp=t.dataset.x;save('savings');dirty=true;goalMenuOpen(g.id)},
-  geSave:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);if(!g)return;const n=($('#geN').value||'').trim();if(n)g.name=n;save('savings');closeSheet();render()},
+  geStamp:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);if(!g)return;geRead(g);g.stamp=t.dataset.x;save('savings');dirty=true;goalMenuOpen(g.id)},
+  geSave:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);if(!g)return;geRead(g);save('savings');closeSheet();render()},
   goalPick:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);if(!g)return;const a=goalAmounts(g),m=g.marks||[];const free=a.map((_,i)=>i).filter(i=>!m.includes(i));if(!free.length)return;
     const i=free[Math.floor(Math.random()*free.length)];document.querySelectorAll('.slot.pick').forEach(e=>e.classList.remove('pick'));
     const el=document.querySelector(`#slots-${g.id} [data-i="${i}"]`);if(el){el.classList.add('pick');el.scrollIntoView({block:'center',behavior:'smooth'})}toast(`วันนี้ลองฝาก ${fmt(a[i],0)} บาทไหมคะ 🐥`)},
   goalReset:t=>confirmBox('ล้างตราประทับทั้งหมดของตารางนี้ใช่ไหม ยอดที่ฝากจะกลับเป็น 0','goalResetOk',t.dataset.id),
-  goalResetOk:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);g.marks=[];save('savings');closeSheet();render()},
+  goalResetOk:t=>{const g=D('savings').goals.find(x=>x.id===t.dataset.id);Object.values(g.tx||{}).forEach(delTx);g.tx={};g.marks=[];save('savings');closeSheet();render()},
   goalDelAsk:t=>confirmBox('ลบตารางออมนี้ใช่ไหม ลบแล้วกู้คืนไม่ได้','goalDel',t.dataset.id),
   goalDel:t=>{const s=D('savings');s.goals=s.goals.filter(x=>x.id!==t.dataset.id);save('savings');closeSheet();render()},
   pg:t=>{ST.PG=t.dataset.g;render()},
@@ -1504,7 +1517,7 @@ async function tInit(){
   if(TT.ready)return;TT.defBack=drawBack();TT.sample=MAJOR.map((n,i)=>({id:'s'+i,n,u:drawFace(i)}));
   try{await TDB.open();for(const c of TS.cards){const b=await TDB.get('c-'+c.id);if(b)TT.urls[c.id]=URL.createObjectURL(b)}
     for(const k of['back','bg']){if(TS[k]){const b=await TDB.get(k);if(b)TT.urls[k]=URL.createObjectURL(b)}}}catch(e){TDB.db=null}
-  TT.ready=true;
+  TT.ready=true;tRestore();
 }
 const deck=()=>TS.cards.length?TS.cards.map(c=>({id:c.id,n:c.n,u:TT.urls[c.id]||''})):TT.sample;
 const backU=()=>TT.urls.back||TT.defBack;
@@ -1512,9 +1525,9 @@ const bgU=()=>TT.urls.bg||'';
 const spread=()=>TS.spreads.find(s=>s.id===TS.sp)||TS.spreads[0];
 function rnd(n){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n}
 function shuffled(){const a=deck().slice();for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
-function newDeal(){TT.slots=new Array(spread().pos.length).fill(null);TT.pool=shuffled();TT.mode=''}
+function newDeal(){TT.slots=new Array(spread().pos.length).fill(null);TT.pool=shuffled();TT.mode='';TT.read=null;tPersist()}
 const nextEmpty=()=>TT.slots.findIndex(s=>!s);
-function place(c,rev,open){const i=nextEmpty();if(i<0)return false;TT.slots[i]={c,rev:!!rev,open:!!open};TT.pool=TT.pool.filter(x=>x!==c);return true}
+function place(c,rev,open){const i=nextEmpty();if(i<0)return false;TT.slots[i]={c,rev:!!rev,open:!!open};TT.pool=TT.pool.filter(x=>x!==c);tPersist();return true}
 function geom(pos,W,maxH){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
   for(const p of pos){const hw=p.r%180?RATIO/2:.5,hh=p.r%180?.5:RATIO/2;x0=Math.min(x0,p.x-hw);x1=Math.max(x1,p.x+hw);y0=Math.min(y0,p.y-hh);y1=Math.max(y1,p.y+hh)}
   if(!pos.length){x0=-.5;x1=.5;y0=-RATIO/2;y1=RATIO/2}
@@ -1527,10 +1540,11 @@ function drawTable(el,full){
     return `<div class="tslot ${st?'':'empty'} ${st&&st.open?'open':''}" data-i="${i}" style="left:${L}px;top:${T}px;width:${cw}px;height:${ch}px;transform:rotate(${rot}deg);z-index:${p.r?2:1}"><div class="tinner"><div class="tface" style="${st?`background-image:url('${backU()}')`:''}">${st||full?'':`<span class="tnum">${i+1}</span>`}</div><div class="tface front" style="${st&&st.c.u?`background-image:url('${st.c.u}')`:''}"></div></div></div>`}).join('');
 }
 function namesHTML(){const l=TT.slots.map((s,i)=>s&&s.open?`${i+1}. ${esc(s.c.n)}${s.rev?' (กลับหัว)':''}`:null).filter(Boolean);return l.length?`<div class="note"><b>สำหรับคุณอ่าน (ไม่ติดไปในรูป)</b><br>${l.join('<br>')}</div>`:''}
-function seg(){return `<div class="seg">${[['table','🔮 โต๊ะไพ่'],['spread','📐 รูปแบบวาง'],['deck','🃏 สำรับไพ่']].map(([k,n])=>`<button class="${TT.sub===k?'on':''}" data-act="tSub" data-k="${k}">${n}</button>`).join('')}</div>`}
+function seg(){return `<div class="seg" style="font-size:13px">${[['table','🔮 โต๊ะไพ่'],['read','📝 คำทำนาย'],['spread','📐 รูปแบบ'],['deck','🃏 สำรับ']].map(([k,n])=>`<button class="${TT.sub===k?'on':''}" data-act="tSub" data-k="${k}">${n}</button>`).join('')}</div>`}
 VIEWS.tarot=()=>{
   if(!TT.ready)return `<section class="card"><div class="empty"><i>🔮</i>กำลังเตรียมโต๊ะไพ่…</div></section>`;
   if(!TT.slots.length)newDeal();
+  if(TT.sub==='read')return seg()+readHTML();
   if(TT.sub==='spread')return seg()+edHTML();
   if(TT.sub==='deck')return seg()+deckHTML();
   const sp=spread(),filled=TT.slots.some(Boolean);
@@ -1541,7 +1555,7 @@ VIEWS.tarot=()=>{
     <label class="row hint"><input type="checkbox" id="tRev" ${TS.rev?'checked':''} style="width:22px;height:22px"> มีไพ่กลับหัว</label>
     ${TT.mode==='fan'?`<div class="hint">${nextEmpty()<0?'วางครบแล้ว แตะไพ่บนโต๊ะเพื่อเปิด':`แตะไพ่ทีละใบ เหลืออีก ${TT.slots.filter(s=>!s).length} ใบ`}</div><div class="fan">${TT.pool.map((c,k)=>`<button data-act="tFan" data-k="${k}" aria-label="ไพ่คว่ำใบที่ ${k+1}" style="background-image:url('${backU()}')"></button>`).join('')}</div>`:''}
     ${TT.mode==='real'?`<div class="row"><input type="text" id="tQ" placeholder="ค้นชื่อไพ่" style="flex:1"><label class="row hint"><input type="checkbox" id="tRR" style="width:22px;height:22px"> กลับหัว</label></div><div class="cgrid" id="tRealG" style="max-height:340px;overflow:auto"></div>`:''}
-    ${filled?`<div class="grid2"><button class="btn" data-act="tOpenAll">เปิดทุกใบ</button><button class="btn" data-act="tClear">เริ่มใหม่</button><button class="btn pri" data-act="tSave">📤 ส่ง/บันทึกรูป</button><button class="btn" data-act="tShot">📸 โหมดแคปจอ</button></div>`:''}
+    ${filled?`<div class="grid2"><button class="btn" data-act="tOpenAll">เปิดทุกใบ</button><button class="btn" data-act="tClear">เริ่มใหม่</button><button class="btn pri" data-act="tSave">📤 ส่ง/บันทึกรูป</button><button class="btn" data-act="tShot">📸 โหมดแคปจอ</button></div><button class="btn pri full" data-act="tSub" data-k="read">📝 เขียนคำทำนายตามตำแหน่ง</button>`:''}
     <div id="tNames">${namesHTML()}</div>
   </section>`;
 };
@@ -1552,7 +1566,7 @@ AFTER.tarot=async()=>{
   const g=$('#tRealG');if(g)g.innerHTML=realHTML();
   if(TT.sub==='spread')edDraw();
 };
-document.addEventListener('click',e=>{const s=e.target.closest('#tTbl .tslot');if(!s)return;const st=TT.slots[+s.dataset.i];if(!st)return;st.open=!st.open;s.classList.toggle('open',st.open);const n=$('#tNames');if(n)n.innerHTML=namesHTML()});
+document.addEventListener('click',e=>{const s=e.target.closest('#tTbl .tslot');if(!s)return;const st=TT.slots[+s.dataset.i];if(!st)return;st.open=!st.open;tPersist();s.classList.toggle('open',st.open);const n=$('#tNames');if(n)n.innerHTML=namesHTML()});
 document.addEventListener('change',e=>{
   if(e.target.id==='tSp'){TS.sp=e.target.value;tsave();newDeal();render()}
   if(e.target.id==='tRev'){TS.rev=e.target.checked;tsave()}
@@ -1567,7 +1581,7 @@ Object.assign(ACT,{
   tRand:()=>{newDeal();while(nextEmpty()>=0&&TT.pool.length)place(TT.pool[0],TS.rev&&rnd(2)===1,false);render()},
   tReal:()=>{ensureDeal();TT.mode='real';render()},
   tRealPick:t=>{const c=TT.pool.find(x=>x.id===t.dataset.id);if(!c)return;place(c,$('#tRR')?.checked,true);render()},
-  tOpenAll:()=>{TT.slots.forEach(s=>s&&(s.open=true));render()},
+  tOpenAll:()=>{TT.slots.forEach(s=>s&&(s.open=true));tPersist();render()},
   tClear:()=>{newDeal();render()},
   tShot:()=>{const s=$('#tshot');s.hidden=false;drawTable($('#tshotTbl'),true)},
   tShotClose:()=>{$('#tshot').hidden=true},
@@ -1596,6 +1610,58 @@ async function tExport(){
     saveFile(name,b,'image/jpeg');
   }catch(e){toast('สร้างรูปไม่สำเร็จ ลองใช้โหมดแคปจอแทน')}
 }
+/* ---- คำทำนายตามตำแหน่ง ---- */
+const EMO={food:['🍓','🍰','🧁','🍩','🍪','🍡','🍙','🍜','🍣','🍤','🥟','🍱','🥭','🍍','🍉','🍇','🍒','🍑','🥥','🍯','🧋','🍵','🍮','🥞','🧇','🥐','🍿','🍦'],
+  fest:['🎉','🎊','🎈','🎁','🎀','🏮','🎆','🎇','🧨','🎐','🎏','🎎','🪔','🎄','🎃','🪅','🥮','🧧'],
+  flower:['🕯️','🌸','🌺','🌼','🌷','🌹','💐','🪷','🌻','🪻','🏵️','💮','🌿','🍀','✨']};
+EMO.mix=EMO.food.concat(EMO.fest,EMO.flower);
+const DEFLAB={p3:['อดีต','ปัจจุบัน','อนาคต'],pc:['สถานการณ์ตอนนี้','อุปสรรคหรือสิ่งที่ท้าทาย','รากฐานของเรื่อง','อดีตที่ผ่านมา','เป้าหมายหรือสิ่งที่เป็นไปได้','อนาคตอันใกล้','ตัวคุณเอง','คนรอบข้างและสิ่งแวดล้อม','ความหวังและความกังวล','ผลลัพธ์']};
+function pickEmo(n){const src=(EMO[TS.emoSet]||EMO.mix).slice();for(let i=src.length-1;i>0;i--){const j=rnd(i+1);[src[i],src[j]]=[src[j],src[i]]}const o=[];for(let i=0;i<n;i++)o.push(src[i%src.length]);return o}
+function rd(){const n=spread().pos.length;if(!TT.read||!Array.isArray(TT.read.texts)||TT.read.texts.length!==n)TT.read={client:'',q:'',texts:new Array(n).fill(''),emo:pickEmo(n)};return TT.read}
+const labOf=i=>{const sp=spread();const l=(TS.labels&&TS.labels[sp.id])||DEFLAB[sp.id]||[];return l[i]||(sp.id==='p12'?`เดือนที่ ${i+1}`:`ตำแหน่งที่ ${i+1}`)};
+const cardTxt=i=>{const s=TT.slots[i];return s?s.c.n+(s.rev?' (กลับหัว)':''):''};
+function readText(){const r=rd(),L=[];L.push(`🔮 คำทำนาย${r.client.trim()?'ของคุณ'+r.client.trim():''}`);if(r.q.trim())L.push(`❓ ${r.q.trim()}`);
+  r.texts.forEach((t,i)=>{if(!t.trim())return;L.push('');const c=TS.readNames!==false&&cardTxt(i)?` — ${cardTxt(i)}`:'';L.push(`${r.emo[i]} ${i+1}. ${labOf(i)}${c}`);L.push(t.trim())});
+  if((TS.sign||'').trim()){L.push('');L.push(TS.sign.trim())}return L.join('\n')}
+const readCount=()=>rd().texts.filter(t=>t.trim()).length;
+function readHTML(){const r=rd(),sp=spread();
+  if(!TT.slots.some(Boolean))return `<section class="card empty"><i>🔮</i>ยังไม่มีไพ่บนโต๊ะ<br>วางไพ่ที่แท็บ “โต๊ะไพ่” ก่อน แล้วกลับมาเขียนคำทำนายนะคะ</section>`;
+  return `<section class="card stack"><h2>📝 คำทำนายตามตำแหน่ง</h2>
+    <div class="hint">${esc(sp.name)} · ${sp.pos.length} ตำแหน่ง · เขียนเฉพาะตำแหน่งที่ต้องการก็ได้ ตำแหน่งที่เว้นว่างจะไม่ถูกคัดลอกไป</div>
+    <div class="grid2"><label class="f">ชื่อลูกค้า (เว้นว่างได้)<input type="text" id="tRc" value="${esc(r.client)}" placeholder="เช่น น้องฝน"></label><label class="f">คำถาม (เว้นว่างได้)<input type="text" id="tRq" value="${esc(r.q)}" placeholder="เช่น เรื่องงานปีหน้า"></label></div>
+    <div><div class="hint" style="margin-bottom:4px">อิโมจินำหน้าแต่ละข้อ</div><div class="chips">${[['mix','🎲 ผสม'],['food','🍰 อาหาร'],['fest','🎉 เทศกาล'],['flower','🕯️ เทียนดอกไม้']].map(([k,n])=>`<button class="chip ${(TS.emoSet||'mix')===k?'on':''}" data-act="tREmo" data-k="${k}">${n}</button>`).join('')}<button class="chip" data-act="tREmo" data-k="${TS.emoSet||'mix'}">🔄 สุ่มใหม่</button></div></div>
+  </section>
+  ${sp.pos.map((p,i)=>`<section class="card stack"><div class="between"><b><span id="tRe-${i}">${r.emo[i]}</span> ${i+1}. ${cardTxt(i)?esc(cardTxt(i)):'<span class="hint">ยังไม่ได้วางไพ่</span>'}</b></div>
+    <label class="f">ความหมายของตำแหน่ง<input type="text" data-rl="${i}" id="tRl-${i}" value="${esc(labOf(i))}"></label>
+    <label class="f">คำทำนาย<textarea data-rt="${i}" id="tRt-${i}" rows="3" placeholder="พิมพ์คำทำนายของตำแหน่งนี้">${esc(r.texts[i])}</textarea></label></section>`).join('')}
+  <section class="card stack"><h2>📤 ส่งให้ลูกค้า</h2>
+    <label class="f">ข้อความปิดท้าย (จำไว้ใช้ครั้งต่อไป)<input type="text" id="tRs" value="${esc(TS.sign||'')}" placeholder="เช่น ขอให้โชคดีนะคะ 🙏 พี่คิม ดูดวง"></label>
+    <label class="row hint"><input type="checkbox" id="tRn" ${TS.readNames!==false?'checked':''} style="width:22px;height:22px"> ใส่ชื่อไพ่ในข้อความด้วย</label>
+    <pre class="msg" id="tRprev">${esc(readText())}</pre>
+    <div class="grid2"><button class="btn pri" data-act="tRCopy">📋 คัดลอกคำทำนาย</button><button class="btn" data-act="tSave">🖼️ ส่ง/บันทึกรูปไพ่</button></div>
+    <div class="hint">ส่งรูปไพ่ก่อน แล้ววางข้อความนี้ต่อในแชตลูกค้าได้เลย</div>
+    <button class="btn ghost" data-act="tRClear">ล้างคำทำนายทั้งหมด</button></section>`}
+let tpT=null;
+function tPersist(){clearTimeout(tpT);tpT=setTimeout(()=>{try{localStorage.setItem('kj-tarot-deal',JSON.stringify({sp:TS.sp,slots:TT.slots.map(s=>s&&{id:s.c.id,rev:s.rev,open:s.open}),read:TT.read}))}catch(e){}},300)}
+function tRestore(){const d=lsG('kj-tarot-deal',null);if(!d||d.sp!==TS.sp||!Array.isArray(d.slots)||d.slots.length!==spread().pos.length)return;
+  const dk=deck();const slots=d.slots.map(s=>{if(!s)return null;const c=dk.find(x=>x.id===s.id);return c?{c,rev:!!s.rev,open:!!s.open}:null});
+  if(!slots.some(Boolean))return;TT.slots=slots;const used=new Set(slots.filter(Boolean).map(s=>s.c.id));TT.pool=shuffled().filter(c=>!used.has(c.id));TT.mode='';
+  if(d.read&&Array.isArray(d.read.texts)&&d.read.texts.length===slots.length)TT.read=d.read}
+const rPrev=()=>{const el=$('#tRprev');if(el)el.textContent=readText()};
+document.addEventListener('input',e=>{const el=e.target,d=el&&el.dataset;if(!d)return;
+  if(d.rt!=null){rd().texts[+d.rt]=el.value;rPrev();tPersist()}
+  else if(d.rl!=null){const sp=spread();TS.labels=TS.labels||{};const base=(TS.labels[sp.id]||DEFLAB[sp.id]||[]).slice();while(base.length<sp.pos.length)base.push('');base[+d.rl]=el.value.trim();TS.labels[sp.id]=base;tsave();rPrev()}
+  else if(el.id==='tRc'){rd().client=el.value;rPrev();tPersist()}else if(el.id==='tRq'){rd().q=el.value;rPrev();tPersist()}
+  else if(el.id==='tRs'){TS.sign=el.value;tsave();rPrev()}});
+document.addEventListener('change',e=>{if(e.target.id==='tRn'){TS.readNames=e.target.checked;tsave();rPrev()}});
+Object.assign(ACT,{
+  tREmo:t=>{TS.emoSet=t.dataset.k;tsave();const r=rd();r.emo=pickEmo(r.texts.length);tPersist();render()},
+  tRCopy:async()=>{if(!readCount()){toast('ยังไม่ได้พิมพ์คำทำนายเลยค่ะ');return}const tx=readText();
+    try{await navigator.clipboard.writeText(tx);toast(`คัดลอกแล้ว ${readCount()} ตำแหน่ง นำไปวางในแชตได้เลย`)}
+    catch(e){const el=$('#tRprev');const rg=document.createRange();rg.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(rg);toast('เลือกข้อความไว้แล้ว กดค้างแล้วเลือก “คัดลอก”')}},
+  tRClear:()=>openSheet(sh('ล้างคำทำนาย',`<div>ล้างคำทำนายที่พิมพ์ไว้ทั้งหมดใช่ไหม ไพ่บนโต๊ะยังอยู่เหมือนเดิม</div><button class="btn danger full" data-act="tRClearOk">ล้างคำทำนาย</button>`)),
+  tRClearOk:()=>{TT.read=null;tPersist();closeSheet();render()}
+});
 /* ---- รูปแบบการวาง ---- */
 const EW=10,EH=11.5,EX=-5,EY=-4.6;
 const edSp=()=>TS.spreads.find(s=>s.id===TT.edId)||spread();
