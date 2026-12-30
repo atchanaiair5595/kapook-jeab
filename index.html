@@ -1614,14 +1614,17 @@ async function tExport(){
 const EMO={food:['🍓','🍰','🧁','🍩','🍪','🍡','🍙','🍜','🍣','🍤','🥟','🍱','🥭','🍍','🍉','🍇','🍒','🍑','🥥','🍯','🧋','🍵','🍮','🥞','🧇','🥐','🍿','🍦'],
   fest:['🎉','🎊','🎈','🎁','🎀','🏮','🎆','🎇','🧨','🎐','🎏','🎎','🪔','🎄','🎃','🪅','🥮','🧧'],
   flower:['🕯️','🌸','🌺','🌼','🌷','🌹','💐','🪷','🌻','🪻','🏵️','💮','🌿','🍀','✨']};
+EMO.mine=['🔮','☠️','🌟','🔥','💝','👀','👁️','💪','🫶','🪻','🌻','🪷','🌺','🌷','🥀','🌹','💐','🌸','💮','🏵️','🌼','🍂','🍁','🌾','🌿','🍀','🪴','🦋','🐳','🦚','🚨','🚧','🎁','🎀','🎈','🎉','🎊','🎇','🎆','🧧','🪔','🎐','🎏','🎎','🎑','🎍','🎋','🎄','🎗️','🎖️','🏆','🥇','🥈','🥉','🏅','📣'];
 EMO.mix=EMO.food.concat(EMO.fest,EMO.flower);
+const emoFix=()=>(TS.emoFix&&TS.emoFix[spread().id])||[];
+const emoOf=i=>emoFix()[i]||rd().emo[i];
 const DEFLAB={p3:['อดีต','ปัจจุบัน','อนาคต'],pc:['สถานการณ์ตอนนี้','อุปสรรคหรือสิ่งที่ท้าทาย','รากฐานของเรื่อง','อดีตที่ผ่านมา','เป้าหมายหรือสิ่งที่เป็นไปได้','อนาคตอันใกล้','ตัวคุณเอง','คนรอบข้างและสิ่งแวดล้อม','ความหวังและความกังวล','ผลลัพธ์']};
-function pickEmo(n){const src=(EMO[TS.emoSet]||EMO.mix).slice();for(let i=src.length-1;i>0;i--){const j=rnd(i+1);[src[i],src[j]]=[src[j],src[i]]}const o=[];for(let i=0;i<n;i++)o.push(src[i%src.length]);return o}
+function pickEmo(n){const src=(EMO[TS.emoSet]||EMO.mine).slice();for(let i=src.length-1;i>0;i--){const j=rnd(i+1);[src[i],src[j]]=[src[j],src[i]]}const o=[];for(let i=0;i<n;i++)o.push(src[i%src.length]);return o}
 function rd(){const n=spread().pos.length;if(!TT.read||!Array.isArray(TT.read.texts)||TT.read.texts.length!==n)TT.read={client:'',q:'',texts:new Array(n).fill(''),emo:pickEmo(n)};return TT.read}
 const labOf=i=>{const sp=spread();const l=(TS.labels&&TS.labels[sp.id])||DEFLAB[sp.id]||[];return l[i]||(sp.id==='p12'?`เดือนที่ ${i+1}`:`ตำแหน่งที่ ${i+1}`)};
 const cardTxt=i=>{const s=TT.slots[i];return s?s.c.n+(s.rev?' (กลับหัว)':''):''};
 function readText(){const r=rd(),L=[];L.push(`🔮 คำทำนาย${r.client.trim()?'ของคุณ'+r.client.trim():''}`);if(r.q.trim())L.push(`❓ ${r.q.trim()}`);
-  r.texts.forEach((t,i)=>{if(!t.trim())return;L.push('');const c=TS.readNames!==false&&cardTxt(i)?` — ${cardTxt(i)}`:'';L.push(`${r.emo[i]} ${i+1}. ${labOf(i)}${c}`);L.push(t.trim())});
+  r.texts.forEach((t,i)=>{if(!t.trim())return;L.push('');const c=TS.readNames!==false&&cardTxt(i)?` — ${cardTxt(i)}`:'';L.push(`${emoOf(i)} ${i+1}. ${labOf(i)}${c}`);L.push(t.trim())});
   if((TS.sign||'').trim()){L.push('');L.push(TS.sign.trim())}return L.join('\n')}
 const readCount=()=>rd().texts.filter(t=>t.trim()).length;
 function readHTML(){const r=rd(),sp=spread();
@@ -1629,9 +1632,10 @@ function readHTML(){const r=rd(),sp=spread();
   return `<section class="card stack"><h2>📝 คำทำนายตามตำแหน่ง</h2>
     <div class="hint">${esc(sp.name)} · ${sp.pos.length} ตำแหน่ง · เขียนเฉพาะตำแหน่งที่ต้องการก็ได้ ตำแหน่งที่เว้นว่างจะไม่ถูกคัดลอกไป</div>
     <div class="grid2"><label class="f">ชื่อลูกค้า (เว้นว่างได้)<input type="text" id="tRc" value="${esc(r.client)}" placeholder="เช่น น้องฝน"></label><label class="f">คำถาม (เว้นว่างได้)<input type="text" id="tRq" value="${esc(r.q)}" placeholder="เช่น เรื่องงานปีหน้า"></label></div>
-    <div><div class="hint" style="margin-bottom:4px">อิโมจินำหน้าแต่ละข้อ</div><div class="chips">${[['mix','🎲 ผสม'],['food','🍰 อาหาร'],['fest','🎉 เทศกาล'],['flower','🕯️ เทียนดอกไม้']].map(([k,n])=>`<button class="chip ${(TS.emoSet||'mix')===k?'on':''}" data-act="tREmo" data-k="${k}">${n}</button>`).join('')}<button class="chip" data-act="tREmo" data-k="${TS.emoSet||'mix'}">🔄 สุ่มใหม่</button></div></div>
+    <div class="note">แตะอิโมจิหน้าหัวข้อแต่ละตำแหน่งเพื่อเลือกเอง เลือกครั้งเดียวแอปจะจำไว้ใช้กับรูปแบบนี้ทุกครั้ง · ตำแหน่งที่ยังไม่ได้เลือกจะสุ่มให้</div>
+    <details><summary class="hint">ชุดอิโมจิสำหรับตำแหน่งที่ยังไม่ได้เลือก</summary><div class="chips" style="margin-top:6px">${[['mine','⭐ ชุดของฉัน'],['food','🍰 อาหาร'],['fest','🎉 เทศกาล'],['flower','🕯️ เทียนดอกไม้'],['mix','🎲 ผสม']].map(([k,n])=>`<button class="chip ${(TS.emoSet||'mine')===k?'on':''}" data-act="tREmo" data-k="${k}">${n}</button>`).join('')}<button class="chip" data-act="tREmo" data-k="${TS.emoSet||'mine'}">🔄 สุ่มใหม่</button></div></details>
   </section>
-  ${sp.pos.map((p,i)=>`<section class="card stack"><div class="between"><b><span id="tRe-${i}">${r.emo[i]}</span> ${i+1}. ${cardTxt(i)?esc(cardTxt(i)):'<span class="hint">ยังไม่ได้วางไพ่</span>'}</b></div>
+  ${sp.pos.map((p,i)=>`<section class="card stack"><div class="row" style="flex-wrap:nowrap"><button class="chip ${emoFix()[i]?'on':''}" data-act="tREmoPick" data-i="${i}" aria-label="เลือกอิโมจิของตำแหน่งที่ ${i+1}" style="font-size:22px;padding:4px 12px;flex:none">${emoOf(i)}</button><b style="min-width:0">${i+1}. ${cardTxt(i)?esc(cardTxt(i)):'<span class="hint">ยังไม่ได้วางไพ่</span>'}</b></div>
     <label class="f">ความหมายของตำแหน่ง<input type="text" data-rl="${i}" id="tRl-${i}" value="${esc(labOf(i))}"></label>
     <label class="f">คำทำนาย<textarea data-rt="${i}" id="tRt-${i}" rows="3" placeholder="พิมพ์คำทำนายของตำแหน่งนี้">${esc(r.texts[i])}</textarea></label></section>`).join('')}
   <section class="card stack"><h2>📤 ส่งให้ลูกค้า</h2>
@@ -1656,6 +1660,12 @@ document.addEventListener('input',e=>{const el=e.target,d=el&&el.dataset;if(!d)r
 document.addEventListener('change',e=>{if(e.target.id==='tRn'){TS.readNames=e.target.checked;tsave();rPrev()}});
 Object.assign(ACT,{
   tREmo:t=>{TS.emoSet=t.dataset.k;tsave();const r=rd();r.emo=pickEmo(r.texts.length);tPersist();render()},
+  tREmoPick:t=>{const i=+t.dataset.i;openSheet(sh(`อิโมจิของตำแหน่งที่ ${i+1}`,`<div class="hint">${esc(labOf(i))} · เลือกแล้วจำไว้ใช้ทุกครั้ง</div>
+    <div class="chips">${EMO.mine.map(x=>`<button class="chip ${emoFix()[i]===x?'on':''}" data-act="tREmoSet" data-i="${i}" data-x="${x}" style="font-size:24px;padding:6px 10px">${x}</button>`).join('')}</div>
+    <div class="row" style="flex-wrap:nowrap"><input type="text" id="tREmoOwn" placeholder="หรือพิมพ์อิโมจิอื่นเอง" maxlength="8" style="flex:1"><button class="btn" data-act="tREmoSet" data-i="${i}" data-own="1">ใช้</button></div>
+    ${emoFix()[i]?`<button class="btn ghost full" data-act="tREmoSet" data-i="${i}" data-x="">กลับไปใช้แบบสุ่ม</button>`:''}`))},
+  tREmoSet:t=>{const i=+t.dataset.i,sp=spread();const x=t.dataset.own?($('#tREmoOwn').value||'').trim():t.dataset.x;if(t.dataset.own&&!x){toast('พิมพ์อิโมจิก่อนนะคะ');return}
+    TS.emoFix=TS.emoFix||{};const a=(TS.emoFix[sp.id]||[]).slice();while(a.length<sp.pos.length)a.push('');a[i]=x;TS.emoFix[sp.id]=a;tsave();dirty=true;closeSheet();toast(x?`บันทึก ${x} ให้ตำแหน่งที่ ${i+1} แล้ว`:'กลับไปใช้แบบสุ่มแล้ว')},
   tRCopy:async()=>{if(!readCount()){toast('ยังไม่ได้พิมพ์คำทำนายเลยค่ะ');return}const tx=readText();
     try{await navigator.clipboard.writeText(tx);toast(`คัดลอกแล้ว ${readCount()} ตำแหน่ง นำไปวางในแชตได้เลย`)}
     catch(e){const el=$('#tRprev');const rg=document.createRange();rg.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(rg);toast('เลือกข้อความไว้แล้ว กดค้างแล้วเลือก “คัดลอก”')}},
