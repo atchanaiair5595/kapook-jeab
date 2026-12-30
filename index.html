@@ -1617,8 +1617,9 @@ const EMO={food:['🍓','🍰','🧁','🍩','🍪','🍡','🍙','🍜','🍣',
 EMO.mine=['🔮','☠️','🌟','🔥','💝','👀','👁️','💪','🫶','🪻','🌻','🪷','🌺','🌷','🥀','🌹','💐','🌸','💮','🏵️','🌼','🍂','🍁','🌾','🌿','🍀','🪴','🦋','🐳','🦚','🚨','🚧','🎁','🎀','🎈','🎉','🎊','🎇','🎆','🧧','🪔','🎐','🎏','🎎','🎑','🎍','🎋','🎄','🎗️','🎖️','🏆','🥇','🥈','🥉','🏅','📣'];
 EMO.mix=EMO.food.concat(EMO.fest,EMO.flower);
 const emoFix=()=>(TS.emoFix&&TS.emoFix[spread().id])||[];
-const emoOf=i=>emoFix()[i]||rd().emo[i];
-const DEFLAB={p3:['อดีต','ปัจจุบัน','อนาคต'],pc:['สถานการณ์ตอนนี้','อุปสรรคหรือสิ่งที่ท้าทาย','รากฐานของเรื่อง','อดีตที่ผ่านมา','เป้าหมายหรือสิ่งที่เป็นไปได้','อนาคตอันใกล้','ตัวคุณเอง','คนรอบข้างและสิ่งแวดล้อม','ความหวังและความกังวล','ผลลัพธ์']};
+const DEFEMO={pc:['🌟','🦋','🎁','💪','🍂','🔮','🍀','🫶','👀','🏆']};
+const emoOf=i=>emoFix()[i]||(DEFEMO[spread().id]||[])[i]||rd().emo[i];
+const DEFLAB={p3:['อดีต','ปัจจุบัน','อนาคต'],pc:['ตัวตน','สถานการณ์รอบตัวและอารมณ์ช่วงนี้','สิ่งที่คาดหวังและคิดว่าจะทำ','สิ่งที่ทำไปแล้วหรือกำลังทำอยู่','สิ่งที่เกิดขึ้นหลังจากทำไปแล้ว','อนาคต เมื่อทำตามที่คิดไว้','การแก้ไขปัญหาและคำแนะนำ','คนรอบข้าง คนใกล้ตัว หรือคนที่กำลังพูดถึง','อารมณ์ ความรู้สึก และเรื่องที่กังวล','บทสรุป']};
 function pickEmo(n){const src=(EMO[TS.emoSet]||EMO.mine).slice();for(let i=src.length-1;i>0;i--){const j=rnd(i+1);[src[i],src[j]]=[src[j],src[i]]}const o=[];for(let i=0;i<n;i++)o.push(src[i%src.length]);return o}
 function rd(){const n=spread().pos.length;if(!TT.read||!Array.isArray(TT.read.texts)||TT.read.texts.length!==n)TT.read={client:'',q:'',texts:new Array(n).fill(''),emo:pickEmo(n)};return TT.read}
 const labOf=i=>{const sp=spread();const l=(TS.labels&&TS.labels[sp.id])||DEFLAB[sp.id]||[];return l[i]||(sp.id==='p12'?`เดือนที่ ${i+1}`:`ตำแหน่งที่ ${i+1}`)};
